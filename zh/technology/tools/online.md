@@ -10,70 +10,37 @@ dateCreated: 2020-12-30T13:08:55.189Z
 
 [English](/technology/tools/online.md) · **中文**
 
-根据工作和生活使用场景，区分领域和功能，提供以下常用在线工具列表。
-
-长期维护，持续迭代更新。
+先按要回答的问题选工具。多地 Ping 用来看服务在探测点的网络可达性和往返时延。JSON 格式化工具用来检查语法，Schema 校验器用来检查解析成功的数据是否符合约定结构。向这些第三方工具提交数据时，使用公开内容或构造的样例。
 
 # 网络
 
-- [ping.chinaz](http://ping.chinaz.com/)
-  提供多地发送 Ping 请求到指定服务器，用以网站测速
+- [站长工具 Ping](https://ping.chinaz.com/) 对比不同探测点的 ICMP 可达性和往返时延。要测网页加载，用浏览器计时或 HTTP 请求计时。
+- [ping.eu](https://ping.eu/) 提供远程 Ping、路由追踪和 DNS 查询。结果反映该服务所在网络能访问或解析到什么。
 
-- [ping.eu](https://ping.eu/)
-  多种工具辅助检测网络环境
-  
 # 格式化
 
-- [JSON Formatter & Validator](https://jsonformatter.curiousconcept.com/)
-  JSON 格式化和语法校验
+- [JSON Formatter & Validator](https://jsonformatter.curiousconcept.com/) 整理 JSON 格式，定位遗漏逗号等语法错误。
+- [JSON Schema Lint](https://jsonschemalint.com/) 接收 Schema 和 JSON 实例。例如一段 JSON 能正常解析，仍可能因 `count` 不是整数而违反约定。选择与数据消费端相同的 Schema 版本。
+- [HTML 2 Jade](https://github.com/aaronpowell/html2jade-website) 曾提供 HTML 转 Jade（现称 Pug）的在线工具。原在线地址未能确认可用，源码仓库保留了它的用途和实现。
+- [Esprima](https://esprima.org/) 把 JavaScript 解析成抽象语法树（AST）。可用演示查看一段源码如何变成声明、表达式等节点。
 
-- [JSON Schema Lint :: JSON Schema Validator](https://jsonschemalint.com/)
-  JSON 语法检查，提供错误细节描述
-  
-- [HTML 2 Jade - a converter for HTML](http://html2jade.aaron-powell.com/)
-  提供 HTML 到 Jade（Pug） 模板的在线转换器
-  
-- [Esprima](https://esprima.org/)
-  在线转换 AST Parser 和语法校验的工具，还提供很多词法层面的解析功能
-  
 # 编辑开发
 
-- [regex101](https://regex101.com/)
-  在线正则表达式调试工具，提供不同语言支持，报错分析和详细匹配描述，功能十分完备
-  
-- [dillinger](https://dillinger.io/)
-  Markdown 语法在线编辑器，提供数种第三方平台存储同步，也可以存储为 PDF 和 HTML 格式
-  
-- [tutorialspoint](https://www.tutorialspoint.com/codingground.htm)
-  支持在线不同平台的终端和 IDE 编辑调试环境
+- [regex101](https://regex101.com/) 显示正则表达式匹配了测试字符串的哪些部分。先选实际运行时使用的正则引擎，再对照结果。
+- [Dillinger](https://dillinger.io/) 在线预览 Markdown，并导出 Markdown、HTML 或 PDF。
+- [Tutorialspoint 在线编译器](https://www.tutorialspoint.com/compilers/index.htm) 可以在浏览器里运行小段示例。先选程序实际使用的语言或运行时。
 
 # 图像处理
 
-- [ImgFuel](https://imgfuel.com/)
-  提供常用图像处理，包含尺寸调整、裁剪、格式转换、图像编辑、水印和旋转等。部分功能收费
-  
-- [PicResize](https://picresize.com/)
-  除了基本的图像编辑外，还提供效果类功能
-  
-- [LUNAPIC](https://www3.lunapic.com/editor/)
-  提供丰富的图像效果类编辑功能，其中包含较多的艺术化效果展示
-
-- [TinyPNG](https://tinypng.com/)
-  PNG 和 JPEG 图像压缩工具，优势是最大化保留图像内容，并且能够处理低版本 Photoshop 无法处理的特殊图像
-  
-- [Favicon Generator. For real.](https://realfavicongenerator.net/)
-  网站 favicon 在线生成工具
+- 原目录中的 ImgFuel 用于图像缩放、裁切和格式转换。原网站未能确认可用。
+- [PicResize](https://picresize.com/en/resize-pictures) 可裁剪图片、调整尺寸后再导出。
+- [LunaPic](https://www5.lunapic.com/editor/) 提供图像编辑、滤镜和艺术效果。
+- [TinyPNG](https://tinypng.com/) 用于压缩网页图像。可对照导出前后的文件大小，在实际展示尺寸下比较画面。
+- [RealFaviconGenerator](https://realfavicongenerator.net/) 生成网站图标和引用这些图标的 HTML。
 
 # 原型和图表
 
-- [moqups](https://moqups.com/)
-  提供串联原型的图表和线框模型示意图
-  
-- [yuml](https://yuml.me/)
-  UML 图在线设计和编辑，风格具有简洁性和设计感
-  
-- [bubbl.us](https://bubbl.us/mindmap)
-  在线脑图制作
-  
-- [smartsheet](https://app.smartsheet.com/b/home)
-  在线 Excel 制作，支持分享和导入。长期使用需要付费
+- [Moqups](https://moqups.com/) 用于制作线框图并连起原型页面。
+- [yUML](https://yuml.me/) 用文本生成 UML 类图、时序图等。
+- [Bubbl.us](https://bubbl.us/) 用思维导图组织想法。
+- [Smartsheet](https://www.smartsheet.com/platform) 用表格组织与共享工作内容。进入工作区需要登录。
