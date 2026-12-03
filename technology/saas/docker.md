@@ -14,11 +14,11 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 ## What is Docker
 
-Docker is an [open platform for developing, shipping and deploying applications](https://docs.docker.com/get-started/overview/)[^1]. You can use it to run services or a program script, and it can package the environment a program depends on into an image that you save and run again next time.
+Docker is an [open platform for developing, shipping and deploying applications](https://docs.docker.com/get-started/docker-overview/)[^1]. You can use it to run services or a program script, and it can package the environment a program depends on into an image that you save and run again next time.
 
 It can also keep several services isolated for you. Say you run an Nginx server built on top of Ubuntu, or a CentOS system with a Python environment running a Flask service: you can package each of them into its own image and run them as independent services on the same host.
 
-This is a bit like a virtual machine (though at heart they're different): other operating systems run on your host, and some services or scripts run inside those systems.
+Follow the Node.js service below through its image, running container, persisted data and network endpoint. An image packages the program and its userspace files. Docker starts a process using those files. Linux containers share the kernel of the machine running the engine. Docker Desktop for macOS runs Linux containers in a Linux virtual machine. [Docker overview](https://docs.docker.com/get-started/docker-overview/) · [Docker Desktop networking](https://docs.docker.com/desktop/features/networking/)
 
 ## Installation
 
@@ -26,11 +26,14 @@ To understand what Docker is for and what it can do more quickly, let's get the 
 
 Since containers are mostly used in server environments, we pick Linux (Ubuntu) as the operating system to install Docker on here; for other Linux distributions, you can [pick yours on the official site](https://docs.docker.com/engine/install/#server)[^3].
 
-On Ubuntu we use `apt-get` as the install tool and fetch Docker's binaries directly.
-
-If a command below stops on a permission problem, add `sudo` to raise your privileges and try again.
+Select the platform first. Docker Desktop manages the local Linux engine on macOS. On Ubuntu, the maintained Docker Engine guide covers supported releases, architecture, conflicting packages and repository-scoped signing keys. Installation changes the host's package and service state. Check which engine a client selects before using it. [Ubuntu installation](https://docs.docker.com/engine/install/ubuntu/)
 
 ### Before installing
+
+Use the current installation guide for your platform. The expandable record below preserves the package setup and fingerprint from the older Ubuntu walkthrough.
+
+<details>
+<summary>Original Ubuntu package and signing-key record</summary>
 
 1. Update the `apt` package index and install the prerequisites.
 ```bash
@@ -66,10 +69,11 @@ $ add-apt-repository \
    stable"
 ```
 
+</details>
+
 ### Installing Docker
 
-Once the preparation above is done, run the command below to install Docker for real.
-
+Follow the platform instructions linked above. This was the original package set.
 ```bash
 $ apt-get update
 $ apt-get install docker-ce docker-ce-cli containerd.io
@@ -77,7 +81,12 @@ $ apt-get install docker-ce docker-ce-cli containerd.io
 
 ### Checking the version
 
-After a successful install, first check its version (this step doubles as proof that the command line works).
+Run `docker context show` and then `docker version`. The first reports the selected context. The second gives client and server versions if the engine answers. If only the client runs, check the endpoint configured for that context. The original CLI reported the version below. [Docker contexts](https://docs.docker.com/engine/manage-resources/contexts/) · [Docker version](https://docs.docker.com/reference/cli/docker/version/)
+
+```bash
+docker context show
+docker version
+```
 
 ```bash
 $ docker --version
@@ -133,7 +142,7 @@ root@8e4765ca5c0e:/#
 ```
 `docker run` is Docker's main command for running containers. The `-i` flag enters interactive command-line mode and keeps STDIN open to listen for the user's further commands, and the `-t` flag makes Docker allocate a pseudo-TTY for the user, used together with `/bin/bash` inside the container.
 
-This step first downloads the image called `ubuntu` to the local machine. Since we didn't specify a version, it defaults to downloading the `ubuntu:latest` image from the official Registry (Docker Hub). Once the download is done, the container runs with the `/bin/bash` command; when it's running, the command prompt changes: our shell environment has switched from the host to the container's Bash environment.
+Without a tag, `ubuntu` resolves to `docker.io/library/ubuntu:latest`. The engine can reuse a local image, and the registry tag can point at different bytes over time. The new container begins with the indicated Bash command, and the prompt now belongs to that process. This recorded pull shows the digest observed in that run.
 
 2. List the images downloaded locally.
 Open a new Terminal, and with the command below we can see the `ubuntu:latest` image that has been downloaded locally.
@@ -145,7 +154,7 @@ ubuntu                                          latest              f643c72bc252
 ```
 
 3. List the running containers.
-With the command below we can see the list of containers that currently exist. Docker gives each container it creates its own `CONTAINER ID` as an identifier, which is also the container's `hostname`.
+In the container list, use its name or container ID to address that specific instance. Docker's default hostname can be based on the short ID, and an explicit hostname can differ.
 ```bash
 $ docker ps --all
 
@@ -174,9 +183,9 @@ For running containers, you can also use the basic commands below.
   ```
   $ docker exec -it <container_name|container_id> bash
   ```
-  Or you can set an extra environment variable for a running container.
+  An extra environment variable passed to `docker exec` belongs to the new process and its descendants. The already-running service continues with its original environment.
   ```
-  $ docker exec -it -e VAR=1 <contaienr_name|container_id> bash
+  $ docker exec -it -e VAR=1 <container_name|container_id> bash
   ```
 
 ### Containers and virtual machines
@@ -236,7 +245,7 @@ Let's go through what makes up the image, step by step.
   Run NPM, Node.js's package manager, to install all the Node.js project dependencies listed in `package.json`.
   
 5. `EXPOSE 8080`
-  After the dependencies are installed, expose the image's port 8080, which means once the image runs as a container, the host can talk to the container through port 8080, and so can reach the service running on that port in the container.
+  Document the port the application expects to listen on inside the container. Reachability from the host requires an appropriate network route, such as the published port below. [Dockerfile EXPOSE](https://docs.docker.com/reference/dockerfile/#expose)
   
 6. `CMD [ "npm", "start" ]`
   Set the default command for when the image runs as a container. In the last section we used `/bin/bash` as the command after entering the container running the `ubuntu:latest` image. Here, the image we built runs `npm start` by default once it's a container; this command looks for the current Node.js project's start script described in `package.json`, and looking in `package.json` shows that it's `node server.js`.
@@ -264,13 +273,13 @@ Step 4/7 : RUN npm install
 ```
 If the build succeeds, `docker image ls` shows an image called `bulletinboard:1.0` in the list.
 
-Finally, create a container with the command below.
+For a local smoke check, publish the port on the loopback interface of the Docker host.
 
 ```bash
-$ docker run --publish 8000:8080 --detach --name bb bulletinboard:1.0
+docker run --publish 127.0.0.1:8000:8080 --detach --name bb bulletinboard:1.0
 ```
 
-`--publish 8000:8080` maps port 8000 on the host to port 8080 in the container, which means that accessing the host's port 8000 over the network, in the form `<protocol>://<ip>:<port>`, is the same as reaching the service on the container's port 8080 directly (in this case, the Node.js service started by the `node server.js` above).
+The publish rule forwards `http://127.0.0.1:8000` on the Docker host to port 8080 in the container. Check the mapping with `docker port bb 8080`, then request that local URL to verify the application responds.
 
 `--detach` means running in the background, rather than staying interactively in the Terminal foreground waiting for user input like the `/bin/bash` above.
 
@@ -304,7 +313,7 @@ Docker offers two ways to persist the data services produce: volumes and bind mo
 
 volumes are what the official docs recommend more[^8], because they're managed entirely by Docker itself, with no need to lean on the host's directories, and volumes are shared between containers, with advantages for data migration, backup, restore, remote cloud storage, data encryption and cross-platform handling.
 
-The biggest reason to recommend them is that volumes are implemented **independently of the container lifecycle**. In other words, a container that uses volumes doesn't get bigger because of them, and destroying and rebuilding the container itself doesn't affect volumes that already exist.
+A named volume can outlive a container and be mounted by a replacement. Its lifetime is separate from the writable container layer. Removing the named volume deletes that stored data. With a bind mount, the selected host directory remains the storage owner. [Docker volumes](https://docs.docker.com/engine/storage/volumes/)
 
 The diagram below briefly describes the difference between volumes and bind mounts.
 
@@ -359,15 +368,11 @@ $ docker run -d \
 ```
 The command above uses the `nginx:latest` image, creates a container called `devtest` in the background, and creates a volume called `myvol2`, mapped to the `/app` directory in the container.
 
-Note here that the `-v` flag has several meanings[^9]. If the `/app` directory in the container created by the command above has nothing in it to begin with, `myvol2` is mapped onto that path in real time, which means any data produced under `/app` inside the `devtest` container after it's created is synced to `myvol2` in real time.
-
-Of course, you'll think of the other case: if `/app` already has content (some files and directories) when the `devtest` container is created, that content is copied straight into the volume called `myvol2`.
-
-Finally you may wonder: what if `myvol2` already exists rather than being newly created, and already has content? It's actually simple. Docker doesn't throw away the data that already exists in the volume; if `devtest` is a newly created container and there's already content under `/app`, then `-v myvol2:/app` overwrites everything under `/app` in the new `devtest` with the data that already exists in `myvol2`.
+A named volume mounted at `/app` becomes the filesystem view the process sees at that path. Writes to that path go to the volume. By default, mounting an empty volume over existing image files copies those files into that volume once. Mounting an already populated volume shows those contents, which obscure the original image files while the mount is present. The example's `/app` becomes a mount point. The application would need to use `/app` for it to retain application data. [Docker volume mount behavior](https://docs.docker.com/engine/storage/volumes/#mounting-a-volume-over-existing-data)
 
 ### Backup
 
-From using volumes with containers above, we can see that Docker stores volumes independently, so no data is lost when any container associated with them is destroyed.
+The following archive example copies a volume whose files are ready to read together. For a live database, use its supported backup method or quiesce writers at the point defined by its recovery contract. A tar archive of changing files has no application-consistency guarantee.
 
 In production, service data is usually backed up redundantly in several places with separate backup scripts, and data in Docker volumes can likewise be packed up and copied out on its own.
 
@@ -377,15 +382,15 @@ $ docker run -v /dbdata --name dbstore ubuntu /bin/bash
 The command above creates an anonymous volume mapped to all the files under the `/dbdata` path in the container `dbstore`; next we'll back up the content of this directory.
 
 ```bash
-$ docker run --rm --volumes-from dbstore -v $(pwd):/backup ubuntu tar cvf /backup/backup.tar /dbdata
+$ docker run --rm --volumes-from dbstore -v "$PWD:/backup" ubuntu tar cvf /backup/backup.tar /dbdata
 ```
 The command above creates a new container; `--rm` removes the container automatically after it exits, instead of keeping it in the `Exited` status. This container shares the same volume from the container called `dbstore`: `--volumes-from` mounts the `dbstore` container's mount point `/dbdata` at the same path in the new container.
 
-`-v $(pwd):/backup` maps the host's current path to the `/backup` directory in the new container. Together with the command run in the new container at the end, `tar cvf /backup/backup.tar /dbdata` packs the data shared into this container's `/dbdata` into the `/backup` directory as `backup.tar`. Because `/backup` is mapped to the host's current directory, the `/backup/backup.tar` archive ends up in the host's current directory, which completes the backup of the volume from the `dbstore` container.
+`-v "$PWD:/backup"` maps the host's current path to the `/backup` directory in the new container. Together with the command run in the new container at the end, `tar cvf /backup/backup.tar /dbdata` packs the data shared into this container's `/dbdata` into the `/backup` directory as `backup.tar`. Because `/backup` is mapped to the host's current directory, the `/backup/backup.tar` archive ends up in the host's current directory, which completes the backup of the volume from the `dbstore` container.
 
 ### Restore
 
-Following on from the last subsection, we now restore the backup data `backup.tar` in a new container.
+Restore `backup.tar` into a newly created volume so the original remains available for comparison. After extraction, compare the expected file names, checksums and ownership with the intended backup. For a database, open the recovered copy in an isolated application instance and read a known record using the application's supported recovery procedure.
 
 ```bash
 $ docker run -v /dbdata --name dbstore2 ubuntu /bin/bash
@@ -393,11 +398,11 @@ $ docker run -v /dbdata --name dbstore2 ubuntu /bin/bash
 The command above creates a container called `dbstore2` from the `ubuntu` image, and maps `dbdata` into a new anonymous volume.
 
 ```bash
-$ docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip 1"
+$ docker run --rm --volumes-from dbstore2 -v "$PWD:/backup" ubuntu bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip-components=1"
 ```
 Next, create a new container that's cleaned up once it exits. This container shares `dbstore2`'s mount point `/dbdata` and maps the host's current path to `/backup` in the container; because of that mapping, the `backup.tar` in the host's current directory shows up directly under `/backup` in this container.
 
-Finally, this container runs `bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip 1"`, which `cd`s into `/dbdata` and then extracts everything in the `/backup/backup.tar` archive. That way the contents of the backup file `backup.tar`, originally in the host's current directory, are restored into this container's `/dbdata` directory, and because this container shares a volume with the container `dbstore2`, everything extracted into this container's `/dbdata` is shared into `dbstore2`'s `/dbdata` directory.
+Finally, this container runs `bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip-components=1"`, which `cd`s into `/dbdata` and then extracts everything in the `/backup/backup.tar` archive. That way the contents of the backup file `backup.tar`, originally in the host's current directory, are restored into this container's `/dbdata` directory, and because this container shares a volume with the container `dbstore2`, everything extracted into this container's `/dbdata` is shared into `dbstore2`'s `/dbdata` directory.
 
 ## Networking
 
@@ -410,13 +415,13 @@ Docker, of course, provides a complete networking system for communication betwe
 Docker manages its networking through several different drivers[^10].
 
 - bridge
-  The default network driver, usually used for communication between standalone containers.
+  A bridge connects containers on one Docker host. A user-defined bridge also supplies name resolution between its members.
   
 - host
-  The container uses the host's network environment directly. Recommended when you don't want the container's network isolated from the host's network, but do want process, storage, memory and other system resources isolated from the host.
+  Host mode shares the engine host's network namespace on Linux. Other kinds of isolation depend on the container configuration.
 
 - overlay
-  Used for communication between container clusters, and also between standalone containers. The overlay driver is usually used for large-scale microservice clusters and communication between multiple docker daemons.
+  An overlay can connect workloads on different Docker hosts in a Swarm. Participating hosts must share the cluster's network control plane.
 
 - macvlan
   This driver can assign a MAC address to a container, so the container shows up on the network as a real physical device.
@@ -429,7 +434,9 @@ Docker manages its networking through several different drivers[^10].
 
 ### Container-to-container communication in practice
 
-Now let's get familiar with common network operations, and set up communication between containers with the default `bridge` driver[^12].
+The original lab compares the built-in `bridge` network with a user-defined bridge. Start by checking which network each container joined. Containers on a user-defined bridge can resolve each other's names. On the built-in default bridge, a failed name lookup alone does not establish whether an IP address is reachable. Test the actual application port after resolving the peer. [Docker bridge driver](https://docs.docker.com/engine/network/drivers/bridge/)
+
+The command/output blocks below are from the original lab. Its assigned addresses are evidence about that run. Use your own `docker network inspect` output for a new run.
 
 1. List the networks that already exist
 ```bash
@@ -447,7 +454,7 @@ $ docker run -dit --name alpine1 alpine ash
 
 $ docker run -dit --name alpine2 alpine ash
 ```
-`alpine` is a special Linux operating system image customized by the community. Compared with a typical CentOS or Ubuntu, it keeps little more than the kernel and the usable core commands, so it's very lean. `ash` is the shell in `alpine`, similar in function to `bash`.
+The Alpine image packages a small Linux userspace, including the `ash` shell. Its container uses the kernel of the engine host.
 
 Running with `-dit` puts the interactive `ash` shell, waiting for input, straight into the background.
 
@@ -534,7 +541,7 @@ Next, look at the network information inside the container.
        valid_lft forever preferred_lft forever
 ```
 
-Note the second network interface: `172.17.0.2` matches what we just saw with `docker network ls`.
+The second interface shows `172.17.0.2`, matching `docker network inspect bridge` in the same transcript.
 
 5. Test network connectivity
 ```bash
@@ -548,7 +555,7 @@ PING google.com (172.217.3.174): 56 data bytes
 2 packets transmitted, 2 packets received, 0% packet loss
 round-trip min/avg/max = 9.841/9.869/9.897 ms
 ```
-We send two packets to `baidu.com` with `ping -c 2`, and see that the container `alpine1` can reach the internet.
+The recorded command and heading name different destinations. Preserve the output as historical context. To verify outbound access, compare the intended hostname, resolved address and returned application response for the same request.
 
 6. Test connectivity between containers
 ```bash
@@ -556,7 +563,7 @@ We send two packets to `baidu.com` with `ping -c 2`, and see that the container 
 
 ping: bad address 'alpine2'
 ```
-Next we send packets to the container host `alpine2`, and it can't be reached. Of course not: we haven't set up anything for the two containers to talk to each other yet.
+The `bad address` result means the name was unresolvable in that attempt. The two inspected addresses were on the same default bridge, so a distinct attempt by address would answer the connectivity question.
 
 7. Create a bridge network
 First leave the `alpine1` container environment: hold `CTRL` and type `p` then `q`, so the container doesn't exit the way `CTRL` + `d` would, and its running state stays in the background.
@@ -721,7 +728,7 @@ round-trip min/avg/max = 0.026/0.040/0.054 ms
 
 ping: bad address 'alpine5'
 ```
-This time `alpine3` can reach `alpine4` and `alpine6`, which are in the same network `alpine-net`, but can't reach `alpine5`, as expected.
+The inspected addresses agree with the recorded responses for members of `alpine-net`, although some names printed in the copied output disagree with the command text. The failed `alpine5` name lookup is consistent with its missing membership. It does not by itself establish which routes or application ports are reachable.
 
 11. Remove all the containers and the custom bridge network
 ```
@@ -734,70 +741,34 @@ $ docker network rm alpine-net
 
 ### iptables
 
-Docker implements network isolation by changing iptables rules[^13].
-
-> This subsection still needs work
-{.is-warning}
+On Linux bridge networks, Docker configures firewall and forwarding rules for isolation, address translation and published ports. Use the guidance for the engine's configured firewall backend when inspecting how a packet reaches a container. [Docker packet filtering](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 
 ### Security
 
-Remember the Node.js service we customized from `node:current-slim` in the Images section? In the `Dockerfile` we ended up exposing the image's port 8080 to the host, then bound the host and container ports with `-p 8000:8080` when running the container, so users can reach the service on the container's port 8080 through the host's IP address and port 8000.
+For the sample web service, `EXPOSE 8080` describes the container-side port and `--publish 127.0.0.1:8000:8080` creates the local forwarding rule. Without an explicit host address, publication normally binds to all host addresses. For a database used only by an application on the same user-defined bridge, configure the application to use the database's container name and its internal port. Publishing that port adds a separate route from the host. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
-But this approach has a [problem](https://github.com/moby/moby/issues/22054): because Docker changes the iptables rules, iptables front-end firewalls like `ufw` stop working, which means every port you expose from a container to the host is exposed straight to the public internet, even if it isn't bound to a host port.
-
-In real production, not every service needs to be available on the public internet. Many backend data centers and offline services don't need to (and mustn't) be reachable by users directly, and shouldn't be detectable by network scanners like `nmap`, so **hiding the ports containers expose, without breaking Docker's own customization of the iptables rules, becomes a necessary step to make production deployments more secure**.
-
-[@chaifeng](https://github.com/chaifeng)'s open-source [ufw-docker](https://github.com/chaifeng/ufw-docker)[^14] solves this problem. By modifying the chain rules in `/etc/ufw/after.rules`, the author keeps Docker's handling of the routing table while letting UFW manage outside access to containers.
-
-For the details, see [Solving the problem of ufw and docker](https://github.com/chaifeng/ufw-docker#%E8%A7%A3%E5%86%B3-ufw-%E5%92%8C-docker-%E7%9A%84%E9%97%AE%E9%A2%98) (in Chinese).
-
-If you'd rather not edit things by hand, you can install the author's open-source [ufw-docker tool](https://github.com/chaifeng/ufw-docker#ufw-docker-%E5%B7%A5%E5%85%B7) (in Chinese) to manage the rules.
-
-```bash
-wget -O /usr/local/bin/ufw-docker \
-  https://github.com/chaifeng/ufw-docker/raw/master/ufw-docker
-chmod +x /usr/local/bin/ufw-docker
-```
-
-Then modify the `/etc/ufw/after.rules` file above directly with a command.
-```bash
-ufw-docker install
-```
-
-After a successful install and a restart, we find the Node.js service's port 8000 can no longer be reached from outside, as expected. Let's use `ufw-docker` to add a rule that lets traffic through to the service container's port.
-
-```bash
-ufw-docker allow <container_name> 8080
-```
-Note that the command above opens the container service's port 8080, i.e. the host's port 8000, which is more sensible than `ufw`'s behavior of opening both the host and container ports.
-
-Finally, you can check the current firewall rules with the commands below.
-```bash
-ufw-docker list <container_name>
-# or
-ufw status
-```
-
-With that, the problem of safely opening container service ports is solved.
+On a Linux host using UFW, Docker's forwarding rules for a published port can take a path that bypasses the rules UFW normally applies to host input. To verify intended access, look at both the actual binding and the effective firewall path, and test from a client permitted for that deployment. The original notes record one observation after changing a third-party UFW integration and restarting: an external attempt to connect to 8000 then failed. A different host needs its own binding and firewall observation.[^14] [Original observation](https://github.com/black-pearl-team/wiki/blob/d2be0190be48363ec9525ad422724f479e306d87/technology/saas/docker.md#L744-L781) The current engine documentation identifies the relevant rule chains and supported firewall backends. [Docker packet filtering](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 
 ## Orchestration and configuration
+
+Compose describes the services, named volumes and networks of one application. For example, a service can address its database by service name on their shared project network. Use the rendered configuration to check the intended bindings before starting the project. [Compose services](https://docs.docker.com/reference/compose-file/services/)
 
 
 ## Clustering services
 
 ### Docker Swarm
 
-> This subsection still needs work
-{.is-warning}
+Swarm runs services across participating Docker nodes. The service describes the desired tasks; the scheduler chooses the nodes that run them. [Swarm services](https://docs.docker.com/engine/swarm/services/)
 
 ### Kubernetes
-> This subsection still needs work
-{.is-warning}
 
+A Kubernetes Deployment declares a pod template and replica count. Its controller works to keep that set running, while a Service gives clients a stable destination over the selected pods. [Kubernetes Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) · [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 
 # The ecosystem
 
 ## Continuous integration
+
+A pipeline can build the image once, run tests against that same image and pass its content identity to a release job. Keep the build result and the deployment result separate so a successful build does not stand in for a service test.
 
 <img src="/technology/saas/docker/inner-outer-loop.png" alt="inner-outer-loop.png" width="90%">
 
@@ -809,10 +780,10 @@ Unlike the Docker Hub service, the point of Registry is to build **private** ima
 
 ### Setting it up and using it
 
-With the official open-source `registry:2` image, we can conveniently run it as a container service.
+Run an unauthenticated Distribution registry on the Docker host's loopback for a local push/pull exercise. Use a fresh container name. [Distribution deployment guide](https://distribution.github.io/distribution/about/deploying/)
 
 ```bash
-docker run -d -p 5000:5000 --name registry registry:2
+docker run -d -p 127.0.0.1:5000:5000 --name wiki-registry-demo registry:3
 ```
 
 The command above gives us an image hosting service running on port 5000; next let's push an image to it.
@@ -828,7 +799,7 @@ Then rename the local ubuntu image with the `tag` command.
 ```bash
 docker image tag ubuntu localhost:5000/myfirstimage
 ```
-Note that the command above renames it with the `localhost:5000` prefix because of how Docker names images[^16]: pull and push identifiers always take the form `<domain:port>/<image_owner_name>/<image_name>:<image_version>`.
+Tagging adds another reference to the same local image. Here `localhost:5000` is the destination registry, `myfirstimage` is the repository, and the omitted tag defaults to `latest`. Docker Hub also supplies a default registry and the `library` namespace in the Ubuntu case.[^16]
 
 Take `docker pull ubuntu` as an example: the full command is `docker pull docker.io/library/ubuntu:latest`.
 
@@ -837,149 +808,59 @@ After renaming, you can push it straight to the private registry.
 docker push localhost:5000/myfirstimage
 ```
 
-Other clients that can reach this service can pull the image in a similar way.
+From the same engine host, pull the exact reference back. Another machine would use its own resolvable registry address and network access.
 ```bash
 docker pull localhost:5000/myfirstimage
 ```
 
 ### Supporting HTTPS
 
-The method in the last section of course can't be used in production. First we need outside clients to be able to reach the host, instead of simulating on one machine with `localhost`.
-
-Given Docker's restrictions on production Registry services, to allow outside access the host's domain first needs TLS support[^17]. The official docs recommend using [Let’s Encrypt](https://docs.docker.com/registry/deploying/#support-for-lets-encrypt) (an open CA provider) to generate the host's private key and certificate.
-
-1. Get a host and a domain
-  First you need a server with a public IP and an associated domain (assume the host runs Ubuntu and the domain is `foobar.com`).
-  
-2. Install letsencrypt
-  The Let’s Encrypt scripts are written in Python, and recent Ubuntu versions come with Python3 preinstalled, so here we only need to install pip (Python's package manager).
-```bash
-apt install -y python3-pip
-```
-
-3. Generate the private key and certificate
-  The `letsencrypt` command asks you for an email account to bind the TLS service to.
-```bash
-letsencrypt certonly --standalone -d foobar.com
-```
-On success you'll find the certificate file and the private key file in the two directories below on the system.
-```bash
-/etc/letsencrypt/live/foobar.com/fullchain.pem  # certificate
-/etc/letsencrypt/live/foobar.com/privkey.pem    # private key
-```
-
-4. Map the certificate and private key files into the Registry service.
-In your project directory, create a new directory for the certificate and private key, and copy the corresponding files into it.
-```bash
-mkdir certs
-cp /etc/letsencrypt/live/foobar.com/fullchain.pem certs/foobar.com.crt
-cp /etc/letsencrypt/live/foobar.com/privkey.pem certs/foobar.com.key
-```
-
-Then rerun the Registry service with the certs directory mapped into the container.
-```bash
-$ docker run -d \
-  --restart=always \
-  --name registry \
-  -v "$(pwd)"/certs:/certs \
-  -e REGISTRY_HTTP_ADDR=0.0.0.0:443 \
-  -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/foobar.com.crt \
-  -e REGISTRY_HTTP_TLS_KEY=/certs/foobar.com.key \
-  -p 443:443 \
-  registry:2
-```
-The command above uses environment variables to redefine the service's port as 443 (instead of the earlier 5000), and gives the container the certificate and private key files in the `certs` directory.
-
-5. Test the Registry private image service with TLS support
-Here we pull an `ubuntu:16.04` image from Docker Hub as a test and push it to the private registry.
-```bash
-$ docker pull ubuntu:16.04
-$ docker tag ubuntu:16.04 foobar.com/my-ubuntu
-$ docker push foobar.com/my-ubuntu
-```
-
-After the push succeeds, pull it again from another client.
-```bash
-$ docker pull foobar.com/my-ubuntu
-```
-
-With that, we've dealt with the security restrictions on outside access.
+A client reaching the registry over a network needs to verify the server name and certificate chain. The registry may terminate TLS itself, as in the Compose example below, or an approved proxy may terminate it in front of a private backend. The certificate must cover the name actually used for push and pull. For an internal registry, clients can trust the organization CA. The registry process needs read access to its certificate and private key. Mount those files from their maintained source so rotation has a defined owner. [Distribution deployment guide](https://distribution.github.io/distribution/about/deploying/)
 
 ### User authentication
 
-As of the last section, we can reach the private registry from outside, but that means anyone can push images to the 443 service on the `foobar.com` domain. In this section we fix that with the officially provided [native authentication](https://docs.docker.com/registry/deploying/#native-basic-auth).
+TLS authenticates the endpoint and protects the exchange. The registry also checks who may push or pull. Distribution's basic authentication accepts a bcrypt htpasswd file and should be used with TLS. In this single-host Compose example, point `registry.example.test` at loopback and provide a trusted certificate for that name in `certs/`. Put the bcrypt file in `auth/htpasswd`, created through an interactive password prompt. For a new file, create the `auth/` directory and run `htpasswd -Bc auth/htpasswd reviewer`. The registry reads these two directories and writes images to its named data volume. [Distribution authentication](https://distribution.github.io/distribution/about/deploying/#native-basic-auth)
 
-Docker uses the Apache tool `htpasswd` to generate an account and password for simple access control.
-
-1. Generate the account and password file
-  Create an `auth` directory in the project and run the `htpasswd` command to generate the password and the associated user file.
-```bash
-mkdir auth
-htpasswd -Bbn testuser testpassword > auth/htpasswd
-```
-
-2. Redeploy the Registry service
-  To make the next authentication step easier to follow, we start the container on port 5000 instead.
-```bash
-$ docker container stop registry
-
-$ docker run -d \
-  --restart=always \
-  --name registry \
-  -p 5000:5000 \
-  -v "$(pwd)"/auth:/auth \
-  -e "REGISTRY_AUTH=htpasswd" \
-  -e "REGISTRY_AUTH_HTPASSWD_REALM=Registry Realm" \
-  -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
-  -v "$(pwd)"/certs:/certs \
-  -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/foobar.com.crt \
-  -e REGISTRY_HTTP_TLS_KEY=/certs/foobar.com.key \
-  registry:2
-```
-
-3. Log in
-```bash
-$ docker login foobar.com:5000
-```
-After that you can push and pull private images just as usual.
-
-4. Manage the deployment with a Compose file
-  We can turn step 3 into configuration in the form of a `docker-compose.yml` file.
-  ```yaml
+```yaml
+services:
   registry:
-    restart: always
-    image: registry:2
+    image: registry:3
     ports:
-      - 5000:5000
+      - "127.0.0.1:5443:5000"
     environment:
-      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/foobar.com.crt
-      REGISTRY_HTTP_TLS_KEY: /certs/foobar.com.key
+      REGISTRY_HTTP_TLS_CERTIFICATE: /run/registry-tls/fullchain.pem
+      REGISTRY_HTTP_TLS_KEY: /run/registry-tls/privkey.pem
       REGISTRY_AUTH: htpasswd
-      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
-      REGISTRY_AUTH_HTPASSWD_REALM: Registry Realm
+      REGISTRY_AUTH_HTPASSWD_PATH: /run/registry-auth/htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: Registry
     volumes:
-      - /path/data:/var/lib/registry
-      - /path/certs:/certs
-      - /path/auth:/auth
-  ```
-  
-  Then deploy with the `docker-compose` command.
-  ```bash
-  docker-compose up -d
-  ```
+      - registry-data:/var/lib/registry
+      - type: bind
+        source: ./certs
+        target: /run/registry-tls
+        read_only: true
+      - type: bind
+        source: ./auth
+        target: /run/registry-auth
+        read_only: true
+
+volumes:
+  registry-data:
+```
+
+Validate the declaration with `docker compose config -q`. Use `docker compose up -d` in the intended local test project. The protected endpoint is `https://registry.example.test:5443/v2/`. Check the trusted connection without credentials first. The configured endpoint should challenge an anonymous client. Then use `docker login registry.example.test:5443` and push and pull an agreed test tag under that host name. Compare its digest across clients when enrolling a separate network client.
 
 ### RESTful API
 
-> This subsection still needs work
-{.is-warning}
+A GET request to `/v2/` is the distribution API readiness check. A protected endpoint can answer with an authentication challenge while TLS and routing are already working. Record that check separately from a push/pull and digest verification. [Distribution HTTP API](https://distribution.github.io/distribution/spec/api/)
 
 ## GUI services
 
+Docker Desktop can show the containers, images and volumes on its selected engine. Use their exact names to match the view to a command-line observation.
+
 ## Monitoring
 
-> This subsection still needs work
-{.is-warning}
-
+Start with the container state, then read the original service logs and resource counters. The application response still determines whether the service works. [Docker runtime metrics](https://docs.docker.com/engine/containers/runmetrics/)
 
 # How Docker works
 
@@ -1002,7 +883,7 @@ Unlike the other processes running on the host, container processes get a separa
 - Process ID PID (Process ID)
   Pass `CLONE_NEWPID` to isolate process IDs
 - Inter-process communication IPC (Inter-Process Communication)
-  Pass `CLONE_NEWIPC` to isolate semaphores, message queues, shared memory, sockets and streams
+  Pass `CLONE_NEWIPC` to separate System V IPC objects and POSIX message queues
 - Network
   Pass `CLONE_NEWNET` to isolate network devices and ports
 - Mount points (Mount)
@@ -1054,7 +935,7 @@ func must(err error) {
 }
 ```
 
-Save the logic above as `main.go` and run the command below to compile and run the Go code, using `/bin/bash` as the interactive shell of the new process opened by `clone`. Change the `hostname` in the new process's Bash environment, then exit the session: you'll find the changed hostname doesn't affect the host's `hostname`, so the hostname is isolated.
+The original Linux experiment created a shell in a new UTS namespace, changed its hostname and left the host hostname alone. That observation tests one resource view. These Go excerpts demonstrate individual kernel boundaries. A container runtime also establishes mounts, user and capability policy, resource limits and other isolation.
 
 ```bash
 $ go run main.go run /bin/bash
@@ -1082,7 +963,7 @@ root         1     0  0 22:05 ?        00:00:01 /sbin/init
 root         2     0  0 22:05 ?        00:00:00 [kthreadd]
 ```
 
-One is the `/sbin/init` process with PID 1, which runs the system's initialization tasks; the other, `kthreadd`, schedules the other kernel processes.
+One is the `/sbin/init` process with PID 1, which runs the system's initialization tasks; the other, `kthreadd`, helps create kernel threads.
 
 If you've also used the `pstree` command, you'll have seen a very vivid process tree printed in the terminal, roughly like this.
 
@@ -1114,7 +995,7 @@ systemd─┬─accounts-daemon─┬─{gdbus}
         ├─systemd-timesyn───{sd-resolve}
         └─systemd-udevd
 ```
-You can see that every process is started by the system service manager systemd; containerd is the name of the process Docker creates, and every container instance is managed by a process called containerd-shim, isolated from the host's processes.
+The original host's process tree shows systemd supervising services and containerd supervising runtime shims. The host can see those processes. Inside the PID namespace the initial process can have a different PID, with its own visible process subtree.
 
 So how does Docker isolate processes from the host? We add to the Go code above the [`CLONE_NEWPID`](https://youtu.be/HPuvDm8IC-4?t=670) flag of the `clone` system call, which the process isolation in namespaces relies on, plus a new Child process to make the result easy to see.
 
@@ -1169,36 +1050,48 @@ func child() {
     must(cmd.Run())
 }
 ```
-Now run `go run main.go run /bin/bash` again to get into the process's interactive shell, and type `ps`: you'll see that the host's other processes can no longer be listed from inside this process.
+The printed `os.Getpid()` demonstrates the child seeing itself as PID 1 in its new namespace. The displayed code inherits the host's procfs mount. A `ps` listing depends on which PID namespace owns the mounted procfs. A runtime that gives the container a namespace-local listing supplies the corresponding procfs in its own mount namespace. [Linux PID namespaces](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
 
 ### IPC
 
+An IPC namespace controls the scope of System V shared memory, semaphores and message queues, and POSIX message queues. Filesystem paths and network connections have their own namespaces and access rules. [Linux IPC namespaces](https://man7.org/linux/man-pages/man7/ipc_namespaces.7.html)
+
 ### Network
+
+The network namespace holds interfaces, addresses, routes and port numbers. Connecting a container interface to a bridge is a separate operation performed by the runtime. This is how two containers can each listen on port 8080 and still have different connectivity.
 
 ### Mount points
 
+A mount namespace provides a separate view of the mount table. A bind mount or named volume intentionally gives the container access to storage outside its writable layer. Mount flags determine how the container can use that path.
+
 ## cgroup
+
+Control groups account for and can limit resource use, for example CPU share and memory. Resource limits affect what the process can consume. Namespaces affect which resources it can see. [Docker resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)
 
 ## Storage drivers
 
-### Union FS 
+A container filesystem can combine read-only image layers with a writable layer for that container. Files written to a volume follow the volume path instead. [Docker storage drivers](https://docs.docker.com/engine/storage/drivers/)
 
-[^1]: [Docker Overview | Docker Documentation](https://docs.docker.com/get-started/overview/)
+### Union FS
+
+A layered filesystem such as OverlayFS can present several image layers as one tree. When a container changes a file from a lower layer, the write is represented in the upper layer. Removing the container discards that writable layer. [OverlayFS storage driver](https://docs.docker.com/engine/storage/drivers/overlayfs-driver/)
+
+[^1]: [Docker Overview | Docker Documentation](https://docs.docker.com/get-started/docker-overview/)
 [^2]: [Get Docker | Docker Documentation](https://docs.docker.com/get-docker/)
 [^3]: [Install Docker Engine | Docker Documentation](https://docs.docker.com/engine/install/#server)
-[^4]: [Docker overview # Docker architecture | Docker Documentation](https://docs.docker.com/get-started/overview/#docker-architecture)
-[^5]: [Docker overview # Docker Engine | Docker Documentation](https://docs.docker.com/get-started/overview/#docker-engine)
+[^4]: [Docker overview # Docker architecture | Docker Documentation](https://docs.docker.com/get-started/docker-overview/#docker-architecture)
+[^5]: [Docker overview # Docker Engine | Docker Documentation](https://docs.docker.com/get-started/docker-overview/#docker-engine)
 [^6]: [Orientation and setup # Containers and virtual machines | Docker Documentation](https://docs.docker.com/get-started/#containers-and-virtual-machines)
 [^7]: [Build and run your image | Docker Documentation](https://docs.docker.com/get-started/part2/#set-up)
-[^8]: [Use volumes | Docker Documentation](https://docs.docker.com/storage/volumes/)
-[^9]: [Use volumes # choose-the--v-or---mount-flag | Docker Documentation](https://docs.docker.com/storage/volumes/#choose-the--v-or---mount-flag)
+[^8]: [Use volumes | Docker Documentation](https://docs.docker.com/engine/storage/volumes/)
+[^9]: [Use volumes # choose-the--v-or---mount-flag | Docker Documentation](https://docs.docker.com/engine/storage/volumes/#choose-the--v-or---mount-flag)
 [^10]: [Networking overview | Docker Documentation](https://docs.docker.com/network/)
 [^11]: [Plugins and Services | Docker Documentation](https://docs.docker.com/engine/extend/plugins_services/)
-[^12]: [Networking with standalone containers | Docker Documentation](https://docs.docker.com/network/network-tutorial-standalone/)
-[^13]: [Docker and iptables | Docker Documentation](https://docs.docker.com/network/iptables/)
+[^12]: [Networking with standalone containers | Docker Documentation](https://docs.docker.com/engine/network/drivers/bridge/)
+[^13]: [Docker and iptables | Docker Documentation](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 [^14]: [chaifeng/ufw-docker: To fix the Docker and UFW security flaw without disabling iptables](https://github.com/chaifeng/ufw-docker)
-[^15]: [Docker Registry | Docker Documentation](https://docs.docker.com/registry/)
-[^16]: [About Registry | Docker Documentation](https://docs.docker.com/registry/introduction/#understanding-image-naming)
-[^17]: [Deploy a registry server | Docker Documentation](https://docs.docker.com/registry/deploying/#run-an-externally-accessible-registry)
+[^15]: [Docker Registry | Docker Documentation](https://distribution.github.io/distribution/)
+[^16]: [About Registry | Docker Documentation](https://docs.docker.com/reference/cli/docker/image/tag/)
+[^17]: [Deploy a registry server | Docker Documentation](https://distribution.github.io/distribution/about/deploying/)
 [^18]: [namespaces(7) - Linux manual page](https://man7.org/linux/man-pages/man7/namespaces.7.html)
 [^19]: [Golang UK Conf. 2016 - Liz Rice - What is a container, really? Let's write one in Go from scratch](https://www.youtube.com/watch?v=HPuvDm8IC-4)
