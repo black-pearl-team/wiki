@@ -48,6 +48,7 @@ Unlike the objectivity of natural science, applied fields grow out of abstractio
 - [JavaScript Type Conversion *Honestly, you could also call it black magic*](/technology/web/type-conversion.md)
 - [Modern Browsers - A Deeper Look *Our reading of Mariko Kosaka's Inside look at modern web browser*](/technology/web/inside-look-at-browser.md)
 - [Using Chrome DevTools *A little guide to the browser's developer debugging tools*](/technology/web/chrome-devtools.md)
+- [Webpack in Practice and Principle *How front-end code is built and bundled*](/technology/web/webpack.md)
 {.links-list}
 
 ### Operating Systems
@@ -104,6 +105,11 @@ The author thinks the process of discovery can be summed up as taking in input f
 
 Collections of images and words make up a medium for communication, and offer entrances to ideas and experiences from different fields.
 
+
+- [Deep Work *Reading summary*](/readings/cognition/deep-work.md)
+- [The Big Sleep *Introduction and character notes*](/readings/novel/the-big-sleep.md)
+- [The High Window *Introduction and character notes*](/readings/novel/the-high-window.md)
+{.links-list}
 
 ## Coffee House
 

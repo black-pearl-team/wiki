@@ -10,6 +10,16 @@ dateCreated: 2020-12-03T10:46:33.305Z
 
 [English](/technology/web/type-conversion.md) · **中文**
 
+## 用现行 JavaScript 规则读这些例子
+
+这篇笔记用一组表达式记录隐式类型转换。要预判一个式子的结果，先看它用哪个运算符。同样两个值放进 `+`、`*`、`<` 或 `==`，可能走不同的转换步骤。
+
+- **对象转换。** 运算需要数字、字符串等原始值时，`ToPrimitive` 先查有无 `[Symbol.toPrimitive]` 方法。普通对象没有这个方法时，数字提示先尝试 `valueOf()`，再试 `toString()`。字符串提示的尝试顺序反过来。
+- **四则运算。** 二元 `+` 先得到两侧的原始值，只要此时有一个是字符串就走拼接。其余情况要求两个值经转换后同属 `Number` 或 `BigInt`。`-`、`*`、`/` 会对两边都做数值转换。例如 `'4' * '3'` 得到 `12`，`1n + 1` 抛出 `TypeError`。一元 `+` 使用 `ToNumber`，所以 `+1n` 也抛异常。
+- **排序与相等。** `<` 比较两个字符串时按 UTF-16 代码单元从左到右比较。`==` 根据两侧的类型选择规则。`[] == []` 比较的是两个不同的数组对象，结果为 `false`。在 `[] == ![]` 中，右边的数组作布尔判断为真，取反得到 `false`。相等比较再把 `false` 转为 `0`，把左边的数组转为 `''`，把该空字符串转为 `0`，最后得到 `true`。
+
+下文保留当时的笔记与图例。遇到自定义转换方法、`BigInt`、两个对象与对象对原始值的区别，或超出基本多文种平面的字符时，按上面的规则判断。[对象转换](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-toprimitive)、[算术](https://tc39.es/ecma262/multipage/ecmascript-language-expressions.html#sec-applystringornumericbinaryoperator)、[大小比较](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-islessthan)、[宽松相等](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-islooselyequal)。
+
 ### 在 JS 中类型转换只有三种情况，分别是：
 - 转换为布尔值
 - 转换为字符串
