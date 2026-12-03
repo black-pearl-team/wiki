@@ -12,8 +12,7 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 # Preface
 
-This article can be read as a translation of [*Inside look at modern web browser*](https://developers.google.com/web/updates/2018/09/inside-browser-part1) by Chrome developer Mariko Kosaka.
-Translations and mash-ups of varying versions and quality already exist online. The author doesn't do mash-ups, and only wants to bring in their own understanding to present a smoother, plainer version, with official links added for some technical terms, for reference and understanding.
+These notes follow the first two parts of Mariko Kosaka's 2018 Chrome series. They trace one navigation from the address bar, through request and response handling, to the renderer that loads the new document. The original diagrams help explain which part of the browser owns each step. Chromium's current process documentation supplies the details where process placement has evolved. [Part 1](https://developer.chrome.com/blog/inside-browser-part1) · [Part 2](https://developer.chrome.com/blog/inside-browser-part2) · [Chromium process model](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/process_model_and_site_isolation.md)
 
 
 > In this 4-part article, we'll explore the Chrome browser from the shallow end to the deep, from its high-level architecture down to the details of the rendering pipeline. If you want to know how a browser turns your code into a working website, or you aren't sure why certain techniques get recommended for improving performance, this series is for you.
@@ -45,9 +44,7 @@ A thread is what lives inside a process and carries out any part of its process'
 (The process as a bounding box, with threads as abstract fish swimming inside it.)
 
 ![process&threadinmemory.png](/tech/web/browser/process&threadinmemory.png)
-When an application starts, a process is created. The program may create threads to help it work, but that's optional.
-The operating system gives the process a block of memory, and all of the application's state is kept in that private memory space.
-When the application is closed, the process goes away too, and the operating system frees the memory.
+The operating system gives a process its own virtual address space. Its threads share that space. Separate processes exchange messages and can deliberately share selected memory. Process exit is what lets the operating system reclaim the process's resources.
 
 ![ipc.png](/tech/web/browser/ipc.png)
 A process can ask the operating system to start another process to run a different task. When that happens, a different part of memory is allocated to the new process.
@@ -62,21 +59,20 @@ The important thing to note here is that these **different architectures are imp
 
 ![browserstruc.png](/tech/web/browser/browserstruc.png)
 At the top is the **browser process**, which coordinates with the other processes that take care of different parts of the application.
-For the **renderer process**, multiple processes are created and assigned to each tab.
-(Until recently, Chrome gave each tab a process whenever it could. Now it tries to give each site its own process, iframes included.)
+A renderer runs document code and renders frames. One tab can contain frames in more than one renderer. Compatible frames or tabs can share a renderer under the process model and platform's resource policy. The browser follows the documents' site assignments when it chooses a process. [Chromium process model](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/process_model_and_site_isolation.md)
 
 ## What does each process manage?
 
 ![kindsofprocesses.png](/tech/web/browser/kindsofprocesses.png)
 
 - **Browser process**
-Controls the "chrome" part of the application, including the address bar, bookmarks, and the back and forward buttons. It also handles the invisible, privileged parts of a web browser, such as network requests and file access.
+Owns the browser controls and coordinates privileged operations such as navigation and file access. Network I/O is handled by Chromium's network service, which can run in a dedicated utility process. [Chromium network service](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/services/network/)
 
 - **Renderer process**
-Controls everything inside the tab where a website is displayed.
+Runs the web documents and frames assigned to it. It parses their content, runs their JavaScript and participates in rendering them.
 
 - **Plugin process**
-Controls any plugins the website uses, such as Flash.
+Flash illustrates a separate plugin process in the series' historical diagram. The navigation example below uses the browser, network service and renderer.
 
 - **GPU process**
 Handles GPU tasks in isolation from the other processes. Because the GPU handles requests from multiple applications and draws them on the same surface, it's split out into its own process.
@@ -85,14 +81,14 @@ Handles GPU tasks in isolation from the other processes. Because the GPU handles
 
 - **Not affected when another tab freezes**
 Say you have 3 tabs open, each run by its own renderer process. If one tab becomes unresponsive, you can close it and move on while the other tabs stay alive.
-If all the tabs ran in one process, then when one tab became unresponsive, all of them would.
+If several tabs share the failing renderer, they can be affected together. A browser-process failure has a wider scope.
 
 - **Security and sandboxing** (memory protection, access control)
 Since the operating system provides a way to restrict a process's privileges, the browser can keep certain processes away from certain features. For example, Chrome restricts arbitrary file access for processes that handle arbitrary user input, like the renderer process.
 
 - **Memory-saving controls**
 Because processes have their own private memory space, they often contain copies of common infrastructure (V8, for example). That means more memory use, since they can't share these the way threads in the same process could.
-To save memory, Chrome limits how many processes it can start. The limit depends on the device's memory and CPU power, but once Chrome hits it, it starts running multiple tabs from the same site in the same process.
+Chromium can reuse renderer processes when compatible. The process model considers device resources and isolation requirements together. [Chromium process model](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/process_model_and_site_isolation.md)
 
 ## Saving more memory - servicification in Chrome
 
@@ -103,14 +99,12 @@ The general idea is that when Chrome runs on powerful hardware, it may split eac
 
 ## Per-frame renderer processes - site isolation
 
-Site isolation runs a separate renderer process for each cross-site iframe.
-The "same-origin policy"[^1] is the core security model of the web. It makes sure one site can't access another site's data without consent. Getting around this policy is a main target of security attacks.
-**Process isolation** is the most effective way to separate sites. With Meltdown and Spectre[^2], it became even more obvious that we need processes to separate sites. Since Chrome 67, "site isolation" is on by default on desktop, and every cross-site iframe in a tab gets a separate renderer process.
+The same-origin policy[^1] governs many interactions between documents. An origin includes scheme, host and port. A site used for renderer isolation can group subdomains of the same registrable domain under the same scheme. `https://shop.example.com` and `https://account.example.com` are cross-origin and same-site. A frame from `https://reviews.example.net` is cross-site to that shop and can run outside the shop's renderer. Cross-site process separation limits the data available to a compromised renderer. The browser can reuse a renderer for compatible frames from the same site. This boundary became more important after Spectre and Meltdown.[^2] [Chromium Site Isolation](https://www.chromium.org/Home/chromium-security/site-isolation/)
 
 
 # Part 2
 
-Core computing terms, Chrome's multi-process architecture
+Address bar input, request and response handling, and the handoff to the renderer
 
 ## What happens in navigation
 
@@ -119,12 +113,7 @@ This section focuses on the part where the user requests a site and the browser 
 
 ## It starts with the browser process
 
-From Part 1 we know that everything outside the tab is handled by the **browser process**.
-
-The browser process has the following threads:
-- The **UI thread** (draws the browser's buttons and input fields)
-- The **network thread** (deals with the network stack to receive data from the internet)
-- The **storage thread** (controls access to files), and so on
+The **browser process** owns the navigation. The 2018 illustration labels its UI, network and storage threads. The UI accepts input. Network and storage work can cross process boundaries through services. In the steps below, the network service handles the request while the browser coordinates the choice of document and renderer. [Chromium network service](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/services/network/)
 
 When you type a URL into the address bar, your input is handled by the browser process's UI thread.
 ![navigation.png](/tech/web/browser/navigation.png)
@@ -140,7 +129,7 @@ In Chrome, the **address bar** is also a **search input field**, so the UI threa
 
 ### Step 2: starting navigation
 
-When the user hits Enter, the **UI thread** makes a network call to get the site's content. A loading icon shows up in the corner of the tab, and the **network thread** goes through the appropriate protocols for the URL request, doing the lookup (e.g. DNS) and setting up the connection (e.g. TLS).
+When the user presses Enter, the browser begins navigation. In an ordinary uncached HTTPS fetch, the network service resolves the destination and makes or reuses a connection. A cache entry or a service worker can satisfy some navigations sooner. The loading icon represents the navigation in progress.
 ![startnavi.png](/tech/web/browser/startnavi.png)
 (The UI thread talks to the network thread to navigate to mysite.com)
 
@@ -151,17 +140,17 @@ At this point, the network thread may get a redirect status code from the server
 #### 3.1 Working out the file's MIME type
 Once the response body (the payload) starts coming in, the network thread looks at the first few bytes of the stream if needed. The response's `Content-Type` header should say what type of data it is, but since it can be missing or wrong, [MIME Type sniffing](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Basics_of_HTTP/MIME_types) (in Chinese) is done here.
 
-Every browser does different things in different situations. Because this operation raises some security issues, some MIME types stand for executable content and some for non-executable content. The browser can set `X-Content-Type-Options` through the request header `Content-Type` to block MIME sniffing.
+The server can send the response header `X-Content-Type-Options: nosniff`. Fetch uses it together with the response's `Content-Type` and the requested destination. For example, a response declared `text/plain` with `nosniff` is blocked as a script. The response headers in the Network panel are the first place to check for this failure. [Fetch Standard](https://fetch.spec.whatwg.org/#x-content-type-options-header)
 
 ![filemimetype.png](/tech/web/browser/filemimetype.png)
 
 #### 3.2 Handling different MIME files
-If the response is an HTML file, the next step is to pass the data to the **renderer process**, but if it's a zip file or some other file, that means it's a download request, so they need to pass the data to the download manager.
+An HTML response accepted for navigation can be passed to the renderer. A response marked with `Content-Disposition: attachment` can instead enter the download flow. Response headers and browser policy decide how the browser handles the content. [HTTP Content-Disposition](https://www.rfc-editor.org/rfc/rfc6266.html#section-4.2)
 
 #### 3.3 Security checks
 
 - Malicious list check: if the domain and the response data match a list of malicious sites, the network thread raises an alert to show a warning page.
-- Cross-origin read check: a Cross Origin Read Blocking[^3] check, to make sure sensitive cross-site data doesn't make it into the renderer process.
+- Cross-origin response protections: the 2018 article describes Cross-Origin Read Blocking.[^3] Chromium's later Opaque Response Blocking can stop some `no-cors` responses before they reach a renderer. [Chromium ORB source](https://github.com/chromium/chromium/tree/main/services/network/orb)
 ![securitycheckbynetworkthread.png](/tech/web/browser/securitycheckbynetworkthread.png)
 (The network thread checks whether the response data is HTML from a safe site)
 
@@ -180,11 +169,11 @@ This way, if everything goes as expected, a renderer process is already on stand
 
 Now that the data and the renderer process are ready, an IPC is sent from the **browser process** to the **renderer process** to commit the navigation.
 It also passes along the data stream, so the renderer process can keep receiving HTML data.
-Once the browser process hears the commit confirmation from the renderer process, the navigation is complete and the document loading phase begins.
+The commit confirmation means the new document has been selected for this navigation. Parsing, subresource loading and rendering continue in the renderer.
 
 At this point the address bar is updated, and the security indicator and the site settings UI reflect the site information of the new page.
 The tab's session history is updated, so the back/forward buttons will step through the sites just navigated to.
-To make it easy to restore the tab/session when you close a tab or window, the session history is stored on disk.
+The browser can persist information used to restore a session later. A Back navigation can also restore a still-live document from the back/forward cache, depending on its eligibility. Those use different state. [Back/forward cache](https://web.dev/articles/bfcache)
 
 ![commitnavigation.png](/tech/web/browser/commitnavigation.png)
 
@@ -200,15 +189,14 @@ Once the renderer process "finishes" rendering, it sends an IPC back to the brow
 
 What happens if the user puts a different URL into the address bar again?
 Well, the browser process goes through the same steps to navigate to the different site.
-But before doing that, it needs to check whether the currently rendered site cares about the `beforeunload` event.
+Before leaving the current document, the browser can check `beforeunload` when it applies to that navigation.
 
-beforeunload can raise a "Leave this site?" alert when you try to navigate away or close the tab. Everything inside the tab, including the developer's JavaScript code, is handled by the renderer process, so when a new navigation request comes in, the browser process has to check with the current renderer process.
+A `beforeunload` handler can request a confirmation for unsaved work. A prompt depends on browser policy and prior user interaction. Save important state as it changes and use lifecycle events to observe the page's state. [Page Lifecycle API](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)
 ![navitodifferentpage.png](/tech/web/browser/navitodifferentpage.png)
 
-If the navigation was started from the **renderer process** (for example, the user clicked a link, or client-side JavaScript ran window.location = "https://newsite.com"), the renderer process first checks its `beforeunload` handlers. Then it goes through the same process as a navigation started by the browser process.
-The only difference is that the navigation request is kicked off from the renderer process to the browser process.
+A link click or a script that assigns `window.location` can initiate navigation from a renderer. The browser still coordinates the request and the new document. A fragment-only change can instead keep the current document.
 
-When the new navigation is to a different site from the currently rendered one, **a separate renderer process** is called to handle the new navigation, while the current renderer process is kept around to handle events like unload.
+Cross-site navigation can switch renderer processes. The previous document can be discarded or kept for possible back/forward restoration. After going Back, a `pageshow` event with `persisted === true` confirms that this visit restored the document from that cache. [Back/forward cache](https://web.dev/articles/bfcache)
 For more, see the **overview of page lifecycle states**[^4] and how to hook into events with the **Page Lifecycle API**[^5].
 
 ![asyncunload&navi.png](/tech/web/browser/asyncunload&navi.png)
@@ -220,6 +208,6 @@ For more, see the **overview of page lifecycle states**[^4] and how to hook into
 
 [^3]: [Cross Origin Read Blocking (CORB)](https://www.chromium.org/Home/chromium-security/corb-for-developers)
 
-[^4]: [Page Lifecycle API  |  Web  |  Google Developers | Overview of Page Lifecycle states and events](https://developers.google.com/web/updates/2018/07/page-lifecycle-api#overview_of_page_lifecycle_states_and_events) 
+[^4]: [Page Lifecycle states and events](https://developer.chrome.com/docs/web-platform/page-lifecycle-api#overview_of_page_lifecycle_states_and_events)
 
-[^5]: [Page Lifecycle API  |  Web  |  Google Developers](https://developers.google.com/web/updates/2018/07/page-lifecycle-api)
+[^5]: [Page Lifecycle API](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)

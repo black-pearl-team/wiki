@@ -18,14 +18,14 @@ Programs need memory, and the operating system or runtime hands it out on reques
 
 A long-running process (a daemon) has to give back memory it no longer uses; otherwise usage keeps growing until performance suffers or the process crashes.
 
-Memory that's no longer needed but never released is a **memory leak**.
+For a JavaScript example, consider a panel that is opened and closed repeatedly. Its detached DOM can remain reachable through a document listener, its callback and a captured reference to the old panel. Accumulating those panels after their useful lifetime is a **memory leak**. Removing the listener at teardown breaks that retaining path. The collector can reclaim each discarded panel once the other strong paths have also ended. [Chrome DevTools memory guide](https://developer.chrome.com/docs/devtools/memory-problems/)
 
 
 ## Memory management
 
-Keep only the data you actually need, and set references you're done with to null so they can be collected.
+Keep data for as long as its owner needs it. When the owner closes, release the references it owns, for example by clearing a recurring timer, removing a listener or evicting a cache entry. Setting a field to `null` removes one reference.
 1. **Use const and let**
-    Their block scope lets the garbage collector reclaim values sooner than function-scoped var does.
+    Block scope helps express who can access a binding. A surviving closure or collection can still hold its value. Collection timing follows reachability and the engine's scheduling.
 2. **Hidden classes and delete**
     V8 gives objects of the same shape a shared hidden class, which is faster; changing an object's shape later breaks the sharing.
 ```js
@@ -39,8 +39,7 @@ Both instances start out sharing one hidden class, since they come from the same
 ```js
 a2.author = 'Jake';
 ```
-splits them into two hidden classes, which costs performance if it happens often.
-The fix is to declare every property in the constructor rather than bolting them on later.
+changes the second object's property layout. V8 can share layout information across objects that take the same property transitions. When a type has a regular shape, initialize the fields consistently and measure any suspected performance cost. [V8 on hidden classes](https://v8.dev/docs/hidden-classes)
 
 delete has the same effect.
 ```js
@@ -53,7 +52,7 @@ let a2 = new Article();
 
 delete a1.author;
 ```
-After the delete, the two instances no longer share a hidden class. Setting an unwanted property to **null** instead keeps the shape intact and still lets the value be collected.
+Removing a property changes the shape and what callers observe. Assigning `null` leaves the property present and releases its old reference. Choose according to the object's contract, including how callers check property presence.
 
 ## Memory leak details
 
@@ -72,41 +71,29 @@ V8 splits the heap into a **young generation** for short-lived objects (collecte
 
 ## The young generation
 
-The young generation is collected with the Scavenge algorithm.
-Scavenge is mainly implemented with the Cheney algorithm.
+V8's copying Scavenger explains the trade-off for a young-generation region. Cheney's semispace model gives a compact picture of the copying mechanism.
 
 > Cheney's algorithm collects by **copying**.
 > The heap is split into two semispaces, and only one is in use at a time.
 > New objects go into the From space; at collection time the live ones are copied to the To space, the rest is freed, and the two spaces swap roles.
 
-Scavenge leaves half the heap unused, but it only copies live objects, which are few among short-lived data, so it's very fast: a classic **trade space for time**. That makes it a poor fit for the whole heap and a good one for the young generation.
+The two semispaces belong to the copying region. Reserving destination space makes collection work proportional to the surviving objects in that region, one reason copying suits short-lived allocations. V8 may use a different collector or schedule depending on the runtime configuration. [V8 on Orinoco](https://v8.dev/blog/trash-talk)
 
 > How are objects released?
 Reachability analysis starts from a set of **GC ROOT** objects and follows their references.
 Those paths are **reference chains**; an object with no chain back to a root is unreachable.
-Unreachable objects aren't freed at once: they're **marked**, filtered and queued for collection, and one that gets referenced again in the meantime survives.
+An unreachable object is eligible for collection. The engine decides when to collect it. Roots include things such as global objects and references held by running code. In the panel example, the root reaches the panel through its listener until the listener is removed.
 
 - Promotion
 
 Moving an object from the young generation to the old one is called promotion.
-Live objects are checked before being copied to the To space, and the long-lived ones get promoted.
-
-Two main conditions trigger it:
-
-1. The object has already survived one Scavenge
-2. The To space is more than 25% full
-
-The 25% limit exists because the To space becomes the next From space, and a crowded one would leave little room for new allocations.
+When collecting the young generation, V8 may copy survivors within it or promote them to the old generation. Survivor age and space pressure are inputs to that choice. Application code should use the original ownership and retaining references to explain lifetime. [V8 on the parallel Scavenger](https://v8.dev/blog/orinoco-parallel-scavenger)
 
 ## The old generation
 
 > **Mark-and-sweep**
 
-A variable is marked as in context when it's declared (say, inside a function) and as out of context when it leaves; in-context variables must never be freed.
-
-How the marking is done varies (the principle is deciding whether a variable is **in context**).
-
-The **garbage collector** marks everything in memory, removes the marks from whatever is in context or reachable from it, and then does a **memory cleanup** of what's still marked.
+Start at the roots and mark the live objects reached by following links. Sweeping can reclaim memory occupied by objects left unmarked after tracing. Some collectors also compact live objects, and the engine can coordinate marking with work that continues to run. A closure that outlives its original function can still lead to a live object. [V8 on major garbage collection](https://v8.dev/blog/trash-talk)
 
 Modern collectors decide when to run by watching the runtime.
 The heuristics differ by engine but mostly look at **the size and number of allocated objects**.
@@ -116,26 +103,18 @@ A 2016 post from the V8 team describes its **heap growth strategy**: after a ful
 
 A less common approach: the engine counts references to each value, and a value whose count drops to `0` can be freed.
 
-If a value is no longer needed but its count never reaches `0`, it can't be freed, and that's a memory leak.
+A plain reference-counting collector can retain an unreachable cycle because the objects still refer to one another. A tracing collector can reclaim that cycle when no root reaches either object.
 
 
 # How to spot memory leaks
 
-- Rule of thumb:
-If memory usage keeps growing across five garbage collections in a row, there's a leak, so watch memory usage live.
+To investigate the panel example, let the page warm up, take a baseline and repeat the same open/close action several times. Compare snapshots taken at equivalent points after close. A rising post-collection baseline suggests retention. A heap snapshot and its **Retainers** view let you follow the old panel back to a live reference. Repeat after removing that reference to see whether the old panels stop accumulating. [Chrome DevTools memory guide](https://developer.chrome.com/docs/devtools/memory-problems/)
 
-- Browser:
-Chrome Devtool -> Performance -> check Memory -> record, interact, Stop -> read the chart
+In Node, compare the fields of `process.memoryUsage()` over the same workload. `heapUsed` tracks the JavaScript heap, `arrayBuffers` includes buffers and is counted within `external`, and `rss` covers the resident process. The field that grows helps decide where to investigate. [Node.js `process.memoryUsage`](https://nodejs.org/api/process.html#processmemoryusage)
 
-- Command line:
-`process.memoryUsage()`, which Node provides
-`heapUsed`
 ```js
-console.log(process.memoryUsage());
-// { rss: 27709440,
-//  heapTotal: 5685248,
-//  heapUsed: 3449392,  <- judge memory leaks by this field.
-//  external: 8772 }
+const { rss, heapUsed, external, arrayBuffers } = process.memoryUsage();
+console.table({ rss, heapUsed, external, arrayBuffers });
 ```
 
 
@@ -143,17 +122,17 @@ console.log(process.memoryUsage());
 
 Ideally you could say, when creating a reference, that it shouldn't keep the object alive, so only the main references would need clearing.
 
-ES6 added WeakSet and WeakMap for this: their references don't count for the garbage collector, hence the "Weak".
+ES6 added `WeakMap` and `WeakSet` for relationships that should not keep a key or member alive. An ordinary Map retains its keys and values. A WeakMap keeps the value available while the key is otherwise live. Code holding the key can still read its value. [ECMAScript keyed collections](https://tc39.es/ecma262/multipage/keyed-collections.html#sec-weakmap-objects)
 
 ## WeakMap[^1]
 
 How it differs from Map:
-- Its keys must be objects (not null).
+- A key can be an object or a non-registered symbol in runtimes that implement symbol keys. The older ES6 examples use objects.
 - The objects its keys point to aren't kept alive by it.
 
 Syntax differences:
 - No iteration (`keys()`, `values()`, `entries()`) and no `size` property.
-- No `clear` method, so only four methods: `get()`, `set()`, `has()`, `delete()`.
+- The examples use `get()`, `set()`, `has()` and `delete()`. A caller that needs to clear its own table can replace it with a new WeakMap. [WeakMap API](https://tc39.es/ecma262/multipage/keyed-collections.html#sec-properties-of-the-weakmap-prototype-object)
 
 > Example:
 >Storing extra data about an object normally creates a reference to it.
@@ -168,21 +147,23 @@ Syntax differences:
 > Here arr references e1 and e2 in order to attach notes to them.
 > Once they're no longer needed, those references have to be removed by hand, or e1 and e2 can't be collected. (By hand: `arr[0] = null; arr[1] = null;`)
 
-WeakMap solves this: its key references are weak, so once nothing else refers to the key object, the object is collected and its entry disappears by itself.
+Putting those notes in a WeakMap makes the key's lifetime independent of the metadata table. When the key becomes unreachable, its associated entry is eligible for reclamation with it.
 
 Use:
 - Use WeakMap to attach data to objects without getting in the garbage collector's way.
-A typical case is data attached to DOM elements: when an element goes away, its entry goes with it.
+A typical case is data attached to DOM elements. A detached element can still serve as a key while code holds it. Once the other references go away, the metadata table can stay in use and that key can be reclaimed.
 
 ```js
 const wm = new WeakMap();
 
 const element = document.getElementById('example');
 
-wm.set(element, 'some information');
-wm.get(element) // "some information"
+if (element) {
+  wm.set(element, 'some information');
+  console.log(wm.get(element));
+}
 ```
-The WeakMap's reference to element is weak, so the node's reference count stays at 1, not 2; drop the other reference and the node is collected along with its entry.
+The example needs an element with ID `example`. It shows lookup while that element is live. When debugging retention, follow all strong paths from the document and application code.
 
 In short, **WeakMap is for keys whose objects may go away later, and it helps prevent memory leaks.**
 
@@ -199,25 +180,22 @@ wm.get(key)
 ```
 Here the WeakMap holds obj through a normal reference, so clearing obj outside doesn't remove it inside.
 
-Syntax:
-- No iteration (no keys(), values() or entries()), and no size property.
-- It can't be cleared (no clear method).
-- Only four methods: get(), set(), has(), delete().
-
 Use cases:
 1. DOM nodes as keys
 ```js
-let myWeakmap = new WeakMap();
+const metadata = new WeakMap();
 
-myWeakmap.set(
-  document.getElementById('logo'),
-  {timesClicked: 0})
-;
+function trackLogo() {
+  const logo = document.getElementById('logo');
+  if (!logo) return;
 
-document.getElementById('logo').addEventListener('click', function() {
-  let logoData = myWeakmap.get(document.getElementById('logo'));
-  logoData.timesClicked++;
-}, false);
+  metadata.set(logo, { timesClicked: 0 });
+  logo.addEventListener('click', event => {
+    metadata.get(event.currentTarget).timesClicked++;
+  });
+}
+
+trackLogo();
 ```
 2. Private properties
 ```js
@@ -246,17 +224,16 @@ c.dec()
 c.dec()
 // DONE
 ```
-Here _counter and _action are held weakly per instance, so deleting an instance takes them with it, with no leak.
+Here the instance is the weak key. The counter and callback stay available while the instance is live. Any other owner that keeps the instance or callback can extend its lifetime.
 
 ## WeakSet[^2]
 
 How it differs from Set:
-- Its members can only be objects.
-- Members are held weakly, so the garbage collector ignores the WeakSet's reference.
-    (If nothing else refers to an object, it's collected even though it's still in the WeakSet.)
+- Members follow the same object and non-registered symbol rule as WeakMap keys.
+- A WeakSet membership link lets an object be collected once other strong paths go away.
     
 Use:
-- Good for temporarily holding a group of objects, or information tied to them; entries vanish when the objects do.
+- Use it to track membership, such as which nodes have been initialized. Use WeakMap for data associated with a member.
 - For example, holding DOM nodes without leaking memory when they're removed from the document.
 
 Usage:
