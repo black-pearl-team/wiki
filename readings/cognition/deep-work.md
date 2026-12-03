@@ -10,7 +10,7 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 **English** · [中文](/zh/readings/cognition/deep-work.md)
 
-*These English notes boil HiJack's Chinese reading notes on Cal Newport's Deep Work down to short points in our own words. They summarize the ideas; they don't quote or translate the book.*
+These English reading notes summarize HiJack's Chinese notes on Cal Newport's 2016 book *Deep Work: Rules for Focused Success in a Distracted World*. Newport asks why sustained concentration matters for learning difficult skills and producing work others can use, and how to make room for it when the day is full of interruptions. The notes keep the book's argument and four practices together. [Book and publisher](https://www.hachettebookgroup.com/titles/cal-newport/9781455586691/9781455586691/) · [HiJack's Chinese notes](/zh/readings/cognition/deep-work.md)
 
 # DEEP WORK
 
@@ -20,6 +20,8 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 > Shallow work: easy, routine, often interrupted work; low value and easy to copy.
 
+The distinction names what an activity asks of your attention. For example, writing and pressure-testing a proposal can take a sustained stretch. Sending its meeting invitation is a shorter coordination task that still matters. The practical question is which work needs protection, and what availability others can reasonably count on.
+
 ---
 
 ## Theory
@@ -28,7 +30,7 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 ###### 1. Who comes out ahead in the new economy
 
-   Smart machines are reshaping work, and **three groups gain the most [in the age of intelligent machines and the new economy]**
+   Newport begins with an argument about the economy described in the book. He singles out three groups he expects to benefit from more powerful computing and a wider talent market.
 
    - High-skilled workers: people who use intelligent machines well
 
@@ -65,7 +67,7 @@ Both depend on the ability to work deeply.
 
      Psychology: decades of research into what makes experts point to this idea.
 
-     Neuroscience: focused, repeated use of one brain circuit builds myelin around it and makes the skill stick, which only works without distraction.
+     Newport invokes myelination as part of his account of learning. The practical method in these notes is to choose a specific skill, practice it with focused attention, and get feedback that reveals what to adjust.
 
    **The core of deliberate practice:**
 
@@ -76,21 +78,19 @@ Both depend on the ability to work deeply.
 
    The best treat output as a problem to solve systematically.
 
-   The formula: **high-quality output = time × intensity of focus**
+   Newport summarizes the point as **high-quality output = time × intensity of focus**. Use the formula as a prompt to compare the conditions under which you worked, then look at what you actually produced.
 
    - *How to Become a Straight-A Student*
 
-     The top students studied less than those just below them, because they focused harder.
+     Newport reports interviews with high-performing students from his earlier book. He uses their accounts of focused study to illustrate how the quality of a study session can affect the time someone needs.
 
    - Attention residue
 
-     Switching tasks leaves part of your attention behind, and performance drops; the more residue, the worse.
-
-     Long stretches on one task keep residue low.
+     In Sophie Leroy's experiments, participants could carry thoughts from the first task into the second. The study varied whether the first task was complete and under time pressure. Newport uses that effect to explain why a block with fewer forced switches can help on a demanding task. [Leroy's original study](https://doi.org/10.1016/j.obhdp.2009.04.002)
 
    - What about executives?
 
-     Their value is quick decisions across many inputs, so they hand the deep thinking to others.
+     Newport uses certain executive roles as a counterexample to giving everyone an identical schedule. Some roles create value by staying reachable for decisions. In those cases the team can designate who studies a particular problem, and who is available to respond.
 
 ### 2. Deep work is rare
 
@@ -127,13 +127,7 @@ Both depend on the ability to work deeply.
 1. **The neurological argument**
    What you attend to becomes your world.
 
-   After hard times, where you put your focus shapes your outlook. (Taking charge of where your mind rests. Look on the bright side?)
-
-   Deep effort builds a richer inner world.
-
-   A day of shallow messages teaches your brain that work is only stress and trivia.
-
-   An idle mind drifts toward worries.
+   Newport argues that where you place your attention shapes how you experience the day. For a reader whose days are mostly spent on messages, concentrating on one demanding part of the work can make that part more visible and rewarding. The emphasis is on what the person has been attending to, as well as what they finish.
 
 2. **The psychological argument**
 
@@ -172,11 +166,7 @@ Treat your work as a craft and it can carry meaning, like a wheelwright's.
 
 The main obstacle: the pull toward the shallow.
 
-Willpower runs out, so rely on habits, not intentions.
-
-The six strategies below are routines built around limited willpower.
-
-Some steer your impulses; others recharge willpower.
+Newport treats relying on the same decision over and over as a cost. He uses routines to decide in advance when to start, what will count as progress and when to stop.
 
 1. **Choose your depth philosophy**
 
@@ -211,6 +201,8 @@ Some steer your impulses; others recharge willpower.
      Fit deep work in wherever there's room.
 
      It takes practice, and confidence that your work matters.
+
+The choice depends on your control over availability. A writer who can reserve the same morning each week can make that time predictable. On a day with a support rotation, a smaller block needs an agreed way for urgent interruptions to reach the responsible person.
 
 2. **Ritualize**
 
@@ -271,14 +263,14 @@ Some steer your impulses; others recharge willpower.
       1. It adds a competitive edge;
       2. It keeps you motivated.
 
-      Deep hours should be the measure.
+      Newport tracks deep-work hours as a measure of what he can control. At the review, compare those hours with the work they produced. For a proposal, look for a draft or a resolved question alongside the hours spent.
 
       1. It connects effort to results;
       2. It calibrates expectations.
 
    4. Review regularly
 
-      - A weekly review sets up next week. (See Rule 4, point 2)
+      - A weekly review sets up next week's blocks. [Drain the shallows](#4-drain-the-shallows) explains how to decide which obligations also need time.
 
         Look back, learn from the bad weeks, plan for better ones.
 
@@ -286,9 +278,7 @@ Some steer your impulses; others recharge willpower.
 
    - 1. Downtime helps insight
 
-       Unconscious thought can handle complex decisions well.
-
-       It has more bandwidth than conscious thinking.
+       The book discusses unconscious thought as a possible explanation for insights after time away from a problem. The routine is to end the session deliberately and give yourself a clear place to resume.
 
    1. Downtime recharges you
    2. Evening work is rarely that important
@@ -297,7 +287,7 @@ Some steer your impulses; others recharge willpower.
 
 Focus is a skill you can train.
 
-Adam Marlin's insight comes from daily training, not from deciding to think hard.
+Newport uses Adam Marlin's repeated morning practice as an example of developing concentration over time.
 
 Reaching for distraction whenever you're bored undermines focus.
 
@@ -311,13 +301,11 @@ Train two things: concentration, and resisting distraction.
 
 2. Work like Roosevelt
 
-   Set deadlines far tighter than your estimate.
-
-   These sprints train focus.
+   The book proposes an unusually short deadline for a defined piece of work. Use a deliverable you can inspect afterward, and include the time needed to check its quality when planning the rest of the work.
 
 3. Productive meditation
 
-   Think through one problem while your body is busy (walking, driving, showering).
+   Consider one well-defined problem during an undemanding activity such as a familiar walk. Make the problem specific enough to tell when your thoughts are making progress.
 
    1. Watch out for distraction and going in circles
    2. Give your thinking a structure
@@ -332,7 +320,7 @@ The craftsman approach weighs real benefits against real costs.
 
 1. Apply the law of the vital few to your internet habits
 
-   80% of results come from 20% of causes. [Do the important things first]
+   Look for the small set of activities that does most of the work for the goal you chose. The 80/20 figures are a rule of thumb. The conclusion depends on your own use of the tool.
 
 2. Quit social media
 
@@ -352,9 +340,7 @@ Live, don't just exist.
 
 1. Plan every minute of your day
 
-   Ask what's most sensible to do with the time that's left.
-
-   Respect your own time. 
+   Give your time a job, including breaks and routine coordination. When the original plan stops fitting, use the time left to make a revised plan. [Newport on daily planning](https://calnewport.com/deep-habits-the-importance-of-planning-every-minute-of-your-work-day/)
 
 2. Quantify the depth of every activity
 
@@ -370,9 +356,7 @@ Live, don't just exist.
 
 4. Finish your work by 5:30
 
-   Make time for what keeps you happy.
-
-   Guard your personal time.
+   The book uses a fixed finish time to illustrate a boundary. Decide what fits before the stopping point, and leave a concrete cue for any task you will resume later. [Newport on fixed schedules](https://calnewport.com/fixed-schedule-productivity-how-i-accomplish-a-large-amount-of-work-in-a-small-number-of-work-hours/)
 
 5. Become hard to reach
 
