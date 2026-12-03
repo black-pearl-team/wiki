@@ -88,12 +88,12 @@ Tight coupling loses all of that: a component that leans on many others is hard 
 
 - props
 	
-Prefer primitive values for props (string, number, boolean):
+Use a primitive prop when a caller needs to specify one value such as a label or a flag.
 
 ```jsx
 	<Message text="Hello world!" modal={false} />;
 ```
-Reach for objects or arrays when you need them:
+An array fits a list and an object can describe a record. Give the component the fields it renders, so changes to a service response stay at the boundary that translates that response.
 
 ```jsx
 	<MoviesList items={['Batman Begins', 'Blade Runner']} />
@@ -127,9 +127,9 @@ Take a bunch of small pieces, put them together, and build one bigger fella.
 <img src="/tech/componentization/composable.jpeg" alt="composable.jpeg" width="40%">
 
 ## Benefits of composition
-- Single responsibility (phone -> condition)
-- Reusable (mount different modules depending on different logic)
-- Flexible (any module can easily be swapped for another solution)
+- A search field owns the label and input interaction. The page owns the search query and decides when to show results.
+- The same field can filter a local list on one page and trigger a server query on another. Each page supplies its own handler.
+- If the results view changes from a list to a table, the field still receives the query and sends changes through the same callback.
 
 ![page.jpeg](/tech/componentization/page.jpeg)
 
@@ -148,7 +148,30 @@ When a component that could live apart from the business logic gets written in a
 
 ### Examples
 
-- Controlled Components | React[^3]
+If a query drives both the search field and the results, keep its value with their common parent. The field receives that value and reports the next string. The parent updates the same state when a reader types or presses **Clear**, so both controls and the results can use one query. A test can render `SearchField` with a fixed `value`, change its input, and assert the string sent to `onValueChange` without setting up the page's data source.[^3]
+
+```jsx
+import { useState } from 'react';
+
+function SearchField({ value, onValueChange }) {
+  return (
+    <label>
+      Search
+      <input value={value} onChange={event => onValueChange(event.target.value)} />
+    </label>
+  );
+}
+
+export function SearchPanel() {
+  const [query, setQuery] = useState('');
+  return (
+    <>
+      <SearchField value={query} onValueChange={setQuery} />
+      <button type="button" onClick={() => setQuery('')}>Clear</button>
+    </>
+  );
+}
+```
 
 ## Reusing third-party libraries
 
@@ -160,7 +183,7 @@ When a component that could live apart from the business logic gets written in a
 ### A checklist for whether a third-party library is worth using
 
 - Docs: a useful `README.md` file and real documentation
-- Tests: good test coverage is a strong sign you can trust it
+- Tests: look for the behavior you need, such as whether a virtualized list keeps keyboard focus when it recycles rows. A coverage total does not show which behavior was exercised.
 - Maintenance: how actively features, fixes and upkeep keep coming  
 
 # Meaningful
@@ -169,8 +192,7 @@ When a component that could live apart from the business logic gets written in a
 	
 Why readability matters:
 
-We read and puzzle over code far more than we write it; one common estimate splits the time 75% understanding, 20% changing existing code and 5% writing new code.  
-emm......  
+The next person often starts by reading the existing name, props and usages. `SearchField` tells them more about the component's role than `Content`, and `onValueChange` tells them what they can listen for.
 
 ## Naming components
 
@@ -219,10 +241,11 @@ The more complex a component gets, the more it needs checking and refactoring.
 The ultimate solution: write reliable components ✔️ 
 
 # Last but not least, you may need... 
-- Load components on demand (babel-plugin-import)
+
+For a heavy panel that only opens on request, a dynamic import and React's `lazy` can delay loading its code until the panel is rendered. Render it within a `Suspense` boundary so there is a defined loading state. A library's import plugin addresses the separate decision of which exported modules the build includes. [React lazy](https://react.dev/reference/react/lazy)
 
 
 [^1]: [7 Architectural Attributes of a Reliable React Component
 ](https://dmitripavlutin.com/7-architectural-attributes-of-a-reliable-react-component/)
 [^2]: [Single responsibility principle | Wikipedia](https://en.wikipedia.org/wiki/Single_responsibility_principle)
-[^3]: [Controlled Components | React](https://zh-hans.reactjs.org/docs/forms.html#controlled-components) (in Chinese)
+[^3]: [Sharing State Between Components | React](https://react.dev/learn/sharing-state-between-components#controlled-and-uncontrolled-components)

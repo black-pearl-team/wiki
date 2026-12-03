@@ -32,14 +32,13 @@ So this **reset the timer, delay the call** behavior can be implemented in JavaS
 
 ```js
 function debounce(fn, wait = 50) {
-  let timer = 0
-  
-  return function(...args) {
-    if (timer) {
-    	clearTimeout(timer)
-    }
+  let timer
+
+  return function (...args) {
+    clearTimeout(timer)
     timer = setTimeout(() => {
-    	fn.apply(this, args)
+      timer = undefined
+      fn.apply(this, args)
     }, wait)
   }
 }
@@ -49,12 +48,14 @@ Our default delay is 50ms. The implementation above returns an anonymous functio
 
 In actual use, the callback bound to the `input` event below is `debounce(userAction)`, that is, the anonymous function `debounce` returns without running it. When the browser picks up and fires the `input` event, the anonymous function is called and the delay timer is reset.
 
+Run this example after an `<input id="input">` element is available. `getElementById` takes the literal ID. [DOM Standard](https://dom.spec.whatwg.org/#dom-nonelementparentnode-getelementbyid)
+
 ```js
 function userAction() {
-	console.log('frantic typing, reined in')
+	console.log(this.value)
 }
     
-const input = document.getElementById('#input')
+const input = document.getElementById('input')
 input.addEventListener('input', debounce(userAction))
 ```
 
@@ -77,198 +78,35 @@ But toy code is exactly where the key logic of abstract thinking comes out; we j
 
 ## Conditions for allowing a call
 
-We refer to the open-source project [Lodash](https://github.com/lodash/lodash)[^2] and the debounce feature it implements[^3], and flesh out our logic starting from its entry point[^4].
-
-First, to solve the problem from the last subsection, that the first call can't run right away, we can check at the entry point whether a call is allowed. To work out how much time has passed since the last call, we take a timestamp before the check and pass it in as an argument.
-
-```js
-  function debounced(...args) {
-    const time = Date.now()
-    const isInvoking = shouldInvoke(time)
-    
-    ...
-  }
-```
-
-This `shouldInvoke` function returns a flag saying whether the call may go ahead. Let's write the check that allows the first call.
-
-```js
-  function shouldInvoke(time) {
-    return (lastCallTime === undefined)
-  }
-```
-
-Of course, before the first call no `lastCallTime` exists yet, so it's `undefined`.
-
-Next, the normal case: when the time since the last call exceeds the default interval we set, the next call should be allowed to run as well, so we extend the condition.
-
-```js
-  function shouldInvoke(time) {
-    const timeSinceLastCall = time - lastCallTime
-
-    return (lastCallTime === undefined || (timeSinceLastCall >= wait))
-  }
-```
-
-At this point the conditions for allowing a call can handle most scenarios, but lodash also covers the abnormal case of the system timestamp going backwards.
-
-```js
-  function shouldInvoke(time) {
-    const timeSinceLastCall = time - lastCallTime
-
-    return (lastCallTime === undefined || (timeSinceLastCall >= wait) || (timeSinceLastCall < 0))
-  }
-```
-
-So at the entry point, we now control whether the current call is allowed.
+A burst has two clocks. The time of the last wrapper call tells us how long the user has been idle. The time of the last real invocation tells us how long the action has been deferred during continued input. Lodash[^2] stores both, along with the latest arguments and receiver. Its admission check recognizes a first call, a full quiet interval, a backwards wall-clock step, or an elapsed maximum delay. Starting a new burst arms the timer. The edge options decide when the callback itself runs.[^3]
 
 ## Handling the edges of a call sequence
 
-Next we think about how to pick the start or the end edge of a call sequence. The `setTimeout` we rely on can only fire the call after the delay has finished (that is, at the end of the sequence). To call right away when the timing starts, we need to add a flag to check: if the user wants the action to fire as soon as the sequence starts, they pass this argument in explicitly.
+With a `wait` of 50 ms, suppose the wrapper sees `c`, `ca` and `cat` at 0, 20 and 40 ms. With trailing execution enabled, the earliest quiet window finishes at 90 ms and uses the final argument, `cat`. Leading execution can show feedback as soon as `c` arrives. When both options are enabled, one isolated call runs once, at the leading edge. A later call within the same burst supplies the pending trailing arguments. Event-loop congestion can delay the timer callback.[^4]
 
-Lodash also provides an argument for specifying when the call happens, `options.leading`[^5].
-
-> `_.debounce(func, [wait=0], [options={}])`
-  `[options={}] (Object)`: The options object.
-  `[options.leading=false] (boolean)`: Specify invoking on the leading edge of the timeout.
-  
-For the implementation, we change the structure of the code a little, so that the logic from the last section sits closer to the "toy code" structure we started this article with.
-
-In the code below, let's ignore some of the new variables for now; understanding what they mean up front wouldn't help at all.
+With Lodash loaded as `_`, try the following in a console. It logs `c` immediately and `cat` after the last call has been quiet for 50 ms.
 
 ```js
-function debounce(func, wait, options) {
-  let timerId,
-      lastCallTime
-      result
-    
-  let lastInvokeTime = 0
-  let leading = false
-  
-  function debounced(...args) {
-    const time = Date.now()
-    const isInvoking = shouldInvoke(time)
-
-    lastCallTime = time
-
-    if (isInvoking) {
-      if (timerId === undefined) {
-        return leadingEdge(lastCallTime)
-      }
-    }
-    
-    ...
-  }
-
-  return debounced
-}
+const search = _.debounce(query => console.log(query), 50, {
+  leading: true,
+  trailing: true,
+})
+search('c')
+search('ca')
+search('cat')
 ```
-
-Once a call gets past the `shouldInvoke` limit, we need to check whether a timed call is already waiting, which matches the `if (timer)` from our very first implementation. Then, back to our problem, we implement a `leadingEdge` function to handle running right away at the **start or end of a call sequence**.
-
-```js
-  function invokeFunc(time) {
-    lastInvokeTime = time
-    result = func.apply(thisArg, args)
-    return result
-  }
-  
-  function leadingEdge(time) {
-    lastInvokeTime = time
-    return leading ? invokeFunc(time) : setTimeout(timerExpired, wait)
-  }
-```
-
-By checking the `leading` flag, we handle the case where the **call happens at the start of the sequence**: fire the call directly and record when it fired. If the **call happens at the end of the sequence**, we handle it as usual and start a delay timer to fire the call later.
 
 ## Correcting the wait between calls
 
-So far our `debounce` keeps getting better, but the user-experience problem of **every interaction having to wait a fixed time** still isn't solved.
+When the timer first wakes at 50 ms in the timed example, the most recent call was only 10 ms ago. Lodash schedules the remaining 40 ms. The remaining delay is the quiet interval minus the time since the **last input**, so a user who types continuously can keep postponing the trailing callback.
 
-Picture it: every time the user makes their last move, they have to wait the fixed `wait` time, and once that value is set long enough for the user to notice, it straight away creates the illusion that "whatever I do makes this page lag".
-
-So let's implement the `timerExpired` function, which showed up in the last section's logic without being explained, to solve the problem of working out the real wait.
-
-```js
-  function remainingWait(time) {
-    const timeSinceLastCall = time - lastCallTime
-    const timeWaiting = wait - timeSinceLastCall
-    return timeWaiting
-  }
-  
-  function timerExpired() {
-    const time = Date.now()
-    timerId = setTimeout(timerExpired, remainingWait(time))
-  }
-```
-
-In `timerExpired` we start a delay timer to handle calls that aren't at the start of a sequence; such a call can happen **at some moment in the middle of the sequence**, or **at the end, after the delay has finished**.
-
-Let's first take the case of a call at some moment in the middle. To work out the exact delay, we first need to know how long it's been since the last call; then the fixed delay we set, `wait - the time that has already passed`, naturally gives us **how much longer we still have to wait**.
+Add `maxWait` when ongoing activity also needs periodic feedback. A trailing-only search with `wait` set to 50 and `maxWait` set to 110 can run at 110 ms if the user keeps typing every 20 ms, using the most recent input at 100 ms. When both deadlines apply, the earlier one selects the next timer. The timer still depends on the event loop.[^3]
 
 # Extra features
 
-By now our `debounce` is fairly complete. Not only does it handle the firing points of a call sequence correctly, it can also run the first call immediately, and on top of that it can dynamically work out, for the user's sake, how much longer each interaction still has to wait. Everything looks complete, but Lodash still adds some external features for more precise control over debouncing.
+Lodash validates the callback and exposes two ways to handle the current burst. With a trailing call pending, `search.cancel()` discards its arguments and clears the wait. A subsequent call can open another burst. `search.flush()` runs the pending trailing callback immediately if its options allow it. With no pending arguments, it returns the last callback result. A callback already invoked has its own lifecycle.[^4]
 
-```js
-function debounce(func, wait, options) {
-  let timerId,
-      lastCallTime
-      result
-    
-  let lastInvokeTime = 0
-  let leading = false
-  
-  ...
-  
-  function trailingEdge(time) {
-    timerId = undefined
-
-    if (trailing) {
-      return invokeFunc(time)
-    }
-    return result
-  }
-  
-  function cancel() {
-    if (timerId !== undefined) {
-      cancelTimer(timerId)
-    }
-    lastInvokeTime = 0
-    lastCallTime = timerId = undefined
-  }
-  
-  function flush() {
-    return timerId === undefined ? result : trailingEdge(Date.now())
-  }
-  
-  function debounced(...args) {
-    const time = Date.now()
-    const isInvoking = shouldInvoke(time)
-
-    lastCallTime = time
-
-    if (isInvoking) {
-      if (timerId === undefined) {
-        return leadingEdge(lastCallTime)
-      }
-    }
-
-		return result
-  }
-  
-  debounced.cancel = cancel
-  debounced.flush = flush
-  return debounced
-}
-```
-
-The main logic above adds an external `cancel` feature that can cancel the debounce behavior right away, and a `flush` feature that resets it. The former immediately cancels all current delay timers and puts no limits on anything the user does; the latter overwrites the time of the last call with the current timestamp, meaning to end the delay as soon as possible and so fire the call as soon as possible.
-
-With that, a fairly complete debounce feature is done. This article aims to find and solve the key problems through thinking, and doesn't explain every detail of the source code one by one; for the full implementation, bring your own understanding along and refer to the official [Lodash debounce source on GitHub](https://github.com/lodash/lodash/blob/master/debounce.js).
-
-[^1]: [Debouncing and Throttling Explained Through Examples | CSS-Tricks  ](https://css-tricks.com/debouncing-throttling-explained-examples/)
-[^2]: [lodash/lodash: A modern JavaScript utility library delivering modularity, performance, & extras.](https://github.com/lodash/lodash)
-[^3]: [lodash/debounce.js at master · lodash/lodash](https://github.com/lodash/lodash/blob/master/debounce.js)
-[^4]: [lodash/debounce.js at master · lodash/lodash#L184](https://github.com/lodash/lodash/blob/master/debounce.js#L184)
-[^5]: [Lodash Documentation](https://lodash.com/docs/4.17.15#debounce)
+[^1]: [Debouncing and Throttling Explained Through Examples | CSS-Tricks](https://css-tricks.com/debouncing-throttling-explained-examples/)
+[^2]: [Lodash project](https://github.com/lodash/lodash)
+[^3]: [Lodash 4.17.21 debounce implementation](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9780-L9895)
+[^4]: [Lodash debounce documentation](https://lodash.com/docs/#debounce)
