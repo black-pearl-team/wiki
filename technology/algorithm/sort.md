@@ -16,11 +16,13 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 Sorting rearranges records so that their keys are in order (non-decreasing or non-increasing).
 
+The JavaScript examples sort dense arrays of finite numbers in ascending order by changing the input array. Read the examples to see what each algorithm assumes about equal keys, existing order and extra memory. The section numbers follow the original chapter, which makes it possible to compare each example with the corresponding notes.
+
 ## Stability of sorting
 In a stable sort, records with equal keys keep their original relative order.
 An unstable sort may swap them.
 
-One counterexample is enough to show that a sort is unstable.
+For example, mark two records with key `2` as `2a` and `2b`. Selection sort applied to `[2a, 2b, 1]` can swap `1` with `2a` and leave `[1, 2b, 2a]`. That reversal of equal-key records is a counterexample to stability. Bubble sort only swaps adjacent records in strict reverse order, so equal keys never pass one another.
 
 ## 9.2.2 Internal and external sorting
 
@@ -39,13 +41,21 @@ Internal sorts fall into **insertion**, **exchange**, **selection** and **merge*
 
 ## 9.2.3 Structures and functions used for sorting
 
-The JavaScript below sorts plain arrays with a `swap(arr, i, j)` helper; the book's C versions work on a list struct (see the Chinese page).
+Define this helper before running the bubble, selection, heap or quick sort examples. JavaScript starts at index `0`, while the book's C `SqList` starts its data at index `1` and reserves `r[0]` for a temporary value. The child-index formulas depend on that choice.
+
+```js
+function swap(arr, i, j) {
+    const saved = arr[i];
+    arr[i] = arr[j];
+    arr[j] = saved;
+}
+```
 
 
 # 9.3 Bubble sort
 
 ## 9.3.1 The simplest version
-An <u>exchange sort</u>: keep swapping neighbors that are out of order until none are.
+The book first shows an exchange sort that compares one position with every later position. Its swaps can cross multiple records. The bubble sort that follows compares neighbors, moving the smallest remaining key to the front of the unsorted part on each right-to-left pass.
 
 ## 9.3.2 The bubble sort algorithm
 
@@ -87,7 +97,7 @@ Overall: O(n^2).
 Each pass picks the smallest remaining key and puts it in the next position.
 
 ## 9.4.1 The simple selection sort algorithm
-Find the minimum of the unsorted part with n - i comparisons, then swap it into place.
+A pass over `k` remaining records uses `k - 1` comparisons to find the minimum, then makes at most one swap.
 
 ```js
 /* My selection sort in JS */
@@ -111,32 +121,27 @@ const selectSort =  (arr) => {
 ```
 ## 9.4.2 Complexity of simple selection sort
 Always n(n-1)/2 comparisons, but at most n - 1 swaps.
-Still O(n^2), yet usually a bit faster than bubble sort thanks to the fewer swaps.
+The time remains O(n²). Fewer record moves can help when writes are expensive, while the optimized bubble sort can finish after one pass through an already sorted array.
 
 
 # 9.5 Straight insertion sort
 
 ## 9.5.1 The straight insertion sort algorithm
-Insert each record into the already sorted part in front of it.
+Insert each record into the already sorted part in front of it. An optional `[start, end)` range confines the insertion to a subarray. Quick sort uses this form on small partitions.
 
 ```js
 /* My insertion sort in JS */
-const insertSort = (arr) => {
-    if (arr == null || arr.length < 2) {
-        return;
-    }
-    let i, j, temp;
-    for (i = 1; i < arr.length; i++) {
-        if (arr[i] < arr[i-1]) {
-            temp = arr[i];
-            for (j = i-1; arr[j] > temp; j--) {
-                arr[j+1] = arr[j];
-            }
-            arr[j+1] = temp;
+const insertSort = (arr, start = 0, end = arr?.length ?? 0) => {
+    for (let i = start + 1; i < end; i++) {
+        const value = arr[i];
+        let j = i - 1;
+        while (j >= start && arr[j] > value) {
+            arr[j + 1] = arr[j];
+            j--;
         }
+        arr[j + 1] = value;
     }
-}
-
+};
 ```
 
 ## 9.5.2 Complexity of straight insertion sort
@@ -155,33 +160,25 @@ The long jumps move elements close to their places early, so the final pass has 
 ```js
 // My shell sort
 const shellSort = (arr) => {
-    let i, j, temp;
     let gap = arr.length;
-    do {
-        gap = Math.floor(gap / 3);
-        for (i = gap; i < arr.length; i++) {
-            if (arr[i] < arr[i - gap]) {
-                temp = arr[i];
-                for (j = i - gap; j > -1 && arr[j] > temp; j -= gap) {
-                    arr[j + gap] = arr[j];
-                }
-                arr[j + gap] = temp;
+    while (gap > 1) {
+        gap = Math.floor(gap / 3) + 1;
+        for (let i = gap; i < arr.length; i++) {
+            const value = arr[i];
+            let j = i - gap;
+            while (j >= 0 && arr[j] > value) {
+                arr[j + gap] = arr[j];
+                j -= gap;
             }
+            arr[j + gap] = value;
         }
-    } while (gap > 0);
-}
-
+    }
+};
 ```
 
 ## 9.6.3 Complexity of shell sort
 
-Performance depends on the increment sequence, and the best sequence is still an open question.
-Some sequences reach about **O(n^(3/2))**, better than O(n^2); the last increment must be 1.
-The long jumps make shell sort unstable.
-
-- Best case: T(n) = O(nlog2 n)
-- Worst case: T(n) = O(nlog2 n)
-- Average case: T(n) =O(nlog n)
+Performance depends on the increment sequence. The example repeatedly chooses `Math.floor(gap / 3) + 1`, giving `7, 3, 2, 1` for 20 elements. The gap-1 pass is ordinary insertion sort over the whole array and finishes the ordering. A bound derived for a different gap sequence belongs to that sequence. The long moves of earlier passes can change the relative order of equal keys.
 
 
 # 9.7 Heap sort
@@ -199,36 +196,34 @@ Two loops:
 
 ![heapsort.jpg](/technology/algorithm/sort/heapsort.jpg)
 
-Heapifying starts from the last node that has children and works back to the root.
+Heapifying starts at the last parent and works back to the root. Node `i` in this zero-based array has potential children at `2 * i + 1` and `2 * i + 2`. Each extraction moves the largest value to the end of the current heap, then excludes that index from later repairs.
 
 ```js
 // My heap sort in JS
 const heapSort = (arr) => {
-    let i;
-    for (i = Math.floor((arr.length - 1) / 2); i > -1; i--) {
-        heapAdjust(arr, i, arr.length - 1);
+    for (let root = Math.floor(arr.length / 2) - 1; root >= 0; root--) {
+        heapAdjust(arr, root, arr.length - 1);
     }
-    for (i = arr.length - 1; i > 0; i--) {
-        swap(arr, i, 0);
-        heapAdjust(arr, 0, i - 1);
+    for (let end = arr.length - 1; end > 0; end--) {
+        swap(arr, 0, end);
+        heapAdjust(arr, 0, end - 1);
     }
-}
+};
 
-const heapAdjust = (arr, s, m) => {
-    let j;
-    let temp = arr[s];
-    for (j = 2 * s; j <=m; j *= 2) {
-        if (j < m && arr[j] < arr[j + 1]) {
-            j++;
+const heapAdjust = (arr, root, end) => {
+    const value = arr[root];
+    for (let child = 2 * root + 1; child <= end; child = 2 * root + 1) {
+        if (child < end && arr[child] < arr[child + 1]) {
+            child++;
         }
-        if (temp >= arr[j]) {
+        if (value >= arr[child]) {
             break;
         }
-        arr[s] = arr[j];
-        s = j;
+        arr[root] = arr[child];
+        root = child;
     }
-    arr[s] = temp;
-}
+    arr[root] = value;
+};
 ```
 
 ## 9.7.2 Complexity of heap sort
@@ -248,88 +243,62 @@ It needs only one temporary slot, but it's unstable, and building the heap costs
 
 ## 9.8.1 The merge sort algorithm
 
-Treat the input as runs of length 1 and merge them in pairs, again and again, until one sorted run is left (2-way merge sort).
+Split the input until each run contains at most one item. Then merge two adjacent runs at a time. `mergeRuns` advances the cursor of the run that supplied the next value, until `[start, end)` is filled. If the leading keys match, it takes from the left run first. That is what preserves the original order of equal keys across the split. [Sedgewick and Wayne's merge implementation](https://github.com/kevin-wayne/algs4/blob/master/src/main/java/edu/princeton/cs/algs4/Merge.java)
 ```js
 // My merge sort in JS
 const mergeSort = (arr) => {
-    MSort(arr, arr, 0, arr.length - 1);
-}
+    const buffer = new Array(arr.length);
 
-const MSort = (SR, TR, s, t) => {
-    let m;
-    const TR1 = [];
-    if (s === t) {
-        TR[s] = SR[s];
-    } else {
-        m = Math.floor((s + t) / 2);
-        MSort(SR, TR1, s, m);
-        MSort(SR, TR1, m + 1, t);
-        Merge(TR1, TR, s, m, t);
+    function sortRun(start, end) {
+        if (end - start < 2) {
+            return;
+        }
+        const middle = start + Math.floor((end - start) / 2);
+        sortRun(start, middle);
+        sortRun(middle, end);
+        mergeRuns(arr, buffer, start, middle, end);
     }
-}
 
-const Merge = (SR, TR, i, m, n) => {
-    let j, k, l;
-    // Watch out for where k starts!!!
-    for (j = m + 1, k = i; i <= m && j <= n; k++) {
-        if (SR[i] < SR[j]) {
-            TR[k] = SR[i++];
+    sortRun(0, arr.length);
+};
+
+const mergeRuns = (arr, buffer, start, middle, end) => {
+    let left = start;
+    let right = middle;
+    for (let index = start; index < end; index++) {
+        if (left < middle && (right === end || arr[left] <= arr[right])) {
+            buffer[index] = arr[left++];
         } else {
-            TR[k] = SR[j++];
+            buffer[index] = arr[right++];
         }
     }
-    if (i <= m) {
-        for (l = 0; l <= m - i; l++) {
-            TR[k + l] = SR[i + l];
-        }
+    for (let index = start; index < end; index++) {
+        arr[index] = buffer[index];
     }
-    if (j <= n) {
-        for (l = 0; l <= n - 1; l++) {
-            TR[k + l] = SR[j + l];
-        }
-    }
-}
+};
 ```
 
 ## 9.8.2 Complexity of merge sort
 
 Each pass is O(n) and there are about log2n passes: **O(nlogn)** in every case.
 
-The notes put its extra space at **O(nlogn)** (merge buffers plus the recursion stack).
-
-It only compares neighbors, so it's stable: memory-hungry, but fast and stable.
+This recursive example reuses one buffer of `n` slots across all calls and needs O(log n) stack space. Its total auxiliary space is O(n). It keeps equal keys in their original order by choosing the left run first at a tie.
 
 ## 9.8.3 Merge sort without recursion
 
-The same merging, done bottom-up with a loop instead of recursion.
+The bottom-up version uses the same `mergeRuns` above. Each pass doubles the run width and advances the start by twice that width. With five items and width 2, it merges the first two pairs and leaves the lone fifth item for the next pass, which merges a width-4 run with that item.
 ```js
 // My merge sort in JS [non-recursive]
 const mergeSort2 = (arr) => {
-    let k = 1; // k is the gap
-    const TR = [];
-    while (k < arr.length) {
-        mergePass(arr, TR, k);
-        k *= 2;
-        mergePass(TR, arr, k);
-        k *= 2;
-    }
-}
-
-const mergePass = (SR, TR, k) => {
-    let i = 0;
-    let j;
-    const n = SR.length - 1;
-    while (i <= n - 2 * k + 1) {
-        Merge(SR, TR, i, i + k - 1, i + 2 * k - 1);
-    }
-    if (i < n - k + 1) {
-        Merge(SR, TR, i, i + k - 1, n);
-    } else {
-        for (j = i; j <= n; j++) {
-            TR[j] = SR[j];
+    const buffer = new Array(arr.length);
+    for (let width = 1; width < arr.length; width *= 2) {
+        for (let start = 0; start + width < arr.length; start += 2 * width) {
+            const middle = start + width;
+            const end = Math.min(start + 2 * width, arr.length);
+            mergeRuns(arr, buffer, start, middle, end);
         }
     }
-}
+};
 ```
 
 
@@ -337,7 +306,7 @@ const mergePass = (SR, TR, k) => {
 An exchange sort like bubble sort, but it moves elements across long distances, which cuts down comparisons and swaps.
 
 ## 9.9.1 The quick sort algorithm
-Partition the array around a pivot so smaller keys end up on one side and larger keys on the other, then sort each side the same way; the pivot reaches its final place during partitioning.
+Partition the array so keys at most as large as the pivot lie to its left and keys at least as large lie to its right. The pivot is at its final index. Sort each remaining interval separately.
 
 ## 9.9.2 Complexity of quick sort
 ### In the best case:
@@ -351,7 +320,7 @@ T(n) ≤ nT(1) + (log2n) × n = O(nlogn)
 So the best case is **O(nlogn)**.
 
 ### In the worst case:
-Sorted or reversed input makes every split lopsided, giving n(n-1)/2 comparisons: **O(n2)**.
+Picking the first element as pivot for ordered distinct keys can leave only one nonempty side on every pass. The comparisons add up to O(n²). The median-of-three example handles some of those inputs better, yet it can still make lopsided splits, for example on a long run of equal keys.
 
 ### On average:
 With the pivot equally likely to land at any position k:
@@ -371,78 +340,61 @@ Keep the pivot aside and shift values into place instead of swapping, then drop 
 
 ### 3. A better plan for small arrays
 
-Below a small size threshold (suggestions range from 7 to 50), switch to insertion sort, which beats quick sort on tiny inputs.
+Below a small size threshold, run insertion sort on the current partition. The example uses seven items. The threshold is a performance choice that depends on the input and implementation.
 
 ### 4. Cutting down recursion
 
 Badly unbalanced splits can push the recursion depth toward n.
 
-Tail-recursion optimization turns the second recursive call into a loop, which keeps the stack shallow.
+Recurse only on the smaller side and continue the larger side in the loop. Each recursive call handles at most half the previous interval, so stack depth is O(log n), including when partitions are lopsided. The loop can still do O(n²) comparisons. This example also uses `swap` and `insertSort` above.
 
 ```js
 // My quick sort in JS (with the optimizations)
 const quickSort = (arr) => {
-    QSort(arr, 0, arr.length - 1);
-};
+    const cutoff = 7;
 
-// Optimization 4: for small inputs, use straight insertion sort
-const MAX_LENGTH_INSERT_SORT = 7;
-const QSort = (arr, low, high) => {
-    if (arr.length > MAX_LENGTH_INSERT_SORT) {
-        let pivot;
-        // Optimization 1
-        // if (low < high) {
-        while (low < high) {
-            pivot = partition(arr, low, high);
-            if (pivot > low) {
-                QSort(arr, low, pivot - 1);
+    function sortRange(low, high) {
+        while (high - low + 1 > cutoff) {
+            const pivot = partition(arr, low, high);
+            if (pivot - low < high - pivot) {
+                sortRange(low, pivot - 1);
+                low = pivot + 1;
+            } else {
+                sortRange(pivot + 1, high);
+                high = pivot - 1;
             }
-            // Optimization 1: iterating instead of recursing cuts the stack depth
-            // if (pivot < high) {
-            //     QSort(arr, pivot + 1, high);
-            // }
-            low = pivot + 1;
         }
-    } else {
-        // insertSort(arr);
+        insertSort(arr, low, high + 1);
     }
+
+    sortRange(0, arr.length - 1);
 };
 
 const partition = (arr, low, high) => {
-    // Optimization 2: pick a pivot close to the middle value, making arr[low] the median
-    // let pivotKey = arr[low];
-    let pivotKey;
-    let m = Math.floor(low + (high - low) / 2);
+    const middle = low + Math.floor((high - low) / 2);
     if (arr[low] > arr[high]) {
         swap(arr, low, high);
     }
-    if (arr[m] > arr[high]) {
-        swap(arr, m, high);
+    if (arr[middle] > arr[high]) {
+        swap(arr, middle, high);
     }
-    if (arr[m] > arr[low]) {
-        swap(arr, m, low);
+    if (arr[middle] > arr[low]) {
+        swap(arr, middle, low);
     }
-    pivotKey = arr[low];
+    const pivot = arr[low];
 
-    // Optimization 3: skip unnecessary swaps, replace instead of swapping pairs
-    let temp = pivotKey;
     while (low < high) {
-        while (low < high && arr[high] >= pivotKey) {
+        while (low < high && arr[high] >= pivot) {
             high--;
         }
-        // Optimization 3
-        // swap(arr, low, high);
         arr[low] = arr[high];
 
-        while (low < high && arr[low] <= pivotKey) {
+        while (low < high && arr[low] <= pivot) {
             low++;
         }
-        // Optimization 3
-        // swap(arr, low, high);
         arr[high] = arr[low];
     }
-    // Optimization 3
-    arr[low] = temp;
+    arr[low] = pivot;
     return low;
 };
 ```
