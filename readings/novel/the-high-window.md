@@ -47,7 +47,7 @@ Arthur Blake Popham: caught up in a mail fraud case, went bankrupt, sold his hou
 
 Shifty: the Morny household's chauffeur.
 
-George Anson Phillips: a private investigation. Room 212, Senger Building, 1924 North Wilcox Avenue, Hollywood. Apartment 204, Florence Apartments, 128 Court Street.
+George Anson Phillips: a private detective. Room 212, Senger Building, 1924 North Wilcox Avenue, Hollywood. Apartment 204, Florence Apartments, 128 Court Street.
 
 Pietro Palermo: owns the funeral parlor, this building and plenty of others; in fact, the whole block.
 Passmore: the apartment manager.

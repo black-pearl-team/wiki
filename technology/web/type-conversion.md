@@ -10,6 +10,16 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 **English** · [中文](/zh/technology/web/type-conversion.md)
 
+## Reading the examples with current JavaScript
+
+These notes collect examples of implicit conversion. Start with the operator when you want to predict a result. The same pair of values can produce a different answer under `+`, `*`, `<`, and `==`.
+
+- **Object conversion.** When an operation requests a primitive value (such as a number or string), `ToPrimitive` first checks for `[Symbol.toPrimitive]`. For ordinary objects without that method, a number hint tries `valueOf()` before `toString()`, while a string hint reverses the order.
+- **Arithmetic.** Binary `+` first obtains primitive values. A string on either side at that point selects concatenation. Otherwise the values must convert to the same numeric type, `Number` or `BigInt`. The numeric operators `-`, `*`, and `/` convert both sides even when neither starts as a number. For example, `'4' * '3'` gives `12`, and `1n + 1` throws `TypeError`. Unary `+` uses `ToNumber`, so `+1n` throws too.
+- **Ordering and equality.** When `<` compares two strings, it compares their UTF-16 code units from left to right. `==` follows its own rules for each pair of types. Two distinct arrays give `[] == []` as `false`, because they are separate objects. In `[] == ![]`, the right array is truthy, so `!` gives `false`. The equality comparison then converts `false` to `0`, the left array to `''`, and that string to `0`, giving `true`.
+
+The original notes and diagrams follow. Use the rules above when an example depends on a custom conversion method, `BigInt`, the difference between two objects and an object paired with a primitive, or a string with characters outside the Basic Multilingual Plane. [Object conversion](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-toprimitive), [arithmetic](https://tc39.es/ecma262/multipage/ecmascript-language-expressions.html#sec-applystringornumericbinaryoperator), [ordering](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-islessthan), [loose equality](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-islooselyequal).
+
 ### In JS there are only three kinds of type conversion:
 - to a boolean
 - to a string

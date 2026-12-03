@@ -48,6 +48,7 @@ dateCreated: 2020-11-30T13:27:26.146Z
 - [JavaScript 类型转换 *其实也可以看成玄学*](/zh/technology/web/type-conversion.md)
 - [现代浏览器 - 深入理解 *对 Mariko Kosaka 所著 Inside look at modern web browser 的理解*](/zh/technology/web/inside-look-at-browser.md)
 - [Chrome 开发者工具使用 *浏览器开发者调试工具的使用小指南*](/zh/technology/web/chrome-devtools.md)
+- [Webpack 应用和原理 *前端代码怎样构建和打包*](/zh/technology/web/webpack.md)
 {.links-list}
 
 ### 操作系统
@@ -104,6 +105,11 @@ ACG 中会推荐个人喜好的二次元优秀作品，并试图结合经历和�
 
 带有图像和文字的集合组成了交流的媒介，为不同领域提供思想和经历的入口。
 
+
+- [深度工作 *阅读总结*](/zh/readings/cognition/deep-work.md)
+- [长眠不醒 *介绍及人物备忘录*](/zh/readings/novel/the-big-sleep.md)
+- [高窗 *介绍及人物备忘录*](/zh/readings/novel/the-high-window.md)
+{.links-list}
 
 ## 咖啡屋
 
