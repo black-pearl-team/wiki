@@ -61,6 +61,17 @@ void swap ( SqList *L, int i, int j ) {
 }
 ```
 
+后面的 JavaScript 例子从 0 开始计下标，使用下面这个交换函数。
+
+```js
+function swap(arr, i, j) {
+    const saved = arr[i];
+    arr[i] = arr[j];
+    arr[j] = saved;
+}
+```
+
+
 
 # 9.3　冒泡排序
 
@@ -194,7 +205,7 @@ const selectSort =  (arr) => {
 ```
 ## 9.4.2　简单选择排序复杂度分析
 从简单选择排序的过程来看，它最大的特点就是交换移动数据次数相当少，这样也就节约了相应的时间。
-分析它的时间复杂度发现，无论最好最差的情况，其比较次数都是一样的多，第i趟排序需要进行 n-i 次关键字的比较，此时需要比较 sigma(i=1, n-1, n-i) = ( n - 1 ) + ( n - 2 ) + ... + 1 = n ( n - 1 ) / 2 次。而对于交换次数而言，当最好的时候，交换为 0 次，最差的时候，也就是初始降序时，交换次数为 n - 1 次，基于最终的排序时间是比较与交换的次数总和，因此，总的时间复杂度依然为O( n^2 )。
+分析它的时间复杂度发现，无论最好最差的情况，其比较次数都是一样的多，第i趟排序需要进行 n-i 次关键字的比较，此时需要比较 sigma(i=1, n-1, n-i) = ( n - 1 ) + ( n - 2 ) + ... + 1 = n ( n - 1 ) / 2 次。而对于交换次数而言，初始有序时交换为 0 次，最多交换 n - 1 次，初始降序不一定达到这个上限。基于最终的排序时间是比较与交换的次数总和，因此，总的时间复杂度依然为O( n^2 )。
 应该说，尽管与冒泡排序同为O( n^2 )，但简单选择排序的性能上还是要略优于冒泡排序。
 
 
@@ -221,18 +232,18 @@ void InsertSort (SqList *L) {
 
 ```js
 /* 我的插入排序 JS 实现 */
-const insertSort = (arr) => {
-    if (arr == null || arr.length < 2) {
+const insertSort = (arr, start = 0, end = arr?.length ?? 0) => {
+    if (arr == null || end - start < 2) {
         return;
     }
     let i, j, temp;
-    for (i = 1; i < arr.length; i++) {
-        if (arr[i] < arr[i-1]) {
+    for (i = start + 1; i < end; i++) {
+        if (arr[i] < arr[i - 1]) {
             temp = arr[i];
-            for (j = i-1; arr[j] > temp; j--) {
-                arr[j+1] = arr[j];
+            for (j = i - 1; j >= start && arr[j] > temp; j--) {
+                arr[j + 1] = arr[j];
             }
-            arr[j+1] = temp;
+            arr[j + 1] = temp;
         }
     }
 }
@@ -283,7 +294,7 @@ const shellSort = (arr) => {
     let i, j, temp;
     let gap = arr.length;
     do {
-        gap = Math.floor(gap / 3);
+        gap = Math.floor(gap / 3) + 1;
         for (i = gap; i < arr.length; i++) {
             if (arr[i] < arr[i - gap]) {
                 temp = arr[i];
@@ -293,7 +304,7 @@ const shellSort = (arr) => {
                 arr[j + gap] = temp;
             }
         }
-    } while (gap > 0);
+    } while (gap > 1);
 }
 
 ```
@@ -308,9 +319,7 @@ const shellSort = (arr) => {
 需要注意的是，增量序列的最后一个增量值必须等于1才行。
 另外由于记录是跳跃式的移动，希尔排序并不是一种稳定的排序算法。
 
-- 最佳情况：T(n) = O(nlog2 n)
-- 最坏情况：T(n) = O(nlog2 n)
-- 平均情况：T(n) =O(nlog n)
+希尔排序的复杂度随增量序列而变。上面的 `O(n^(3/2))` 对应所列增量序列，不能直接用于其它序列。
 
 
 # 9.7　堆排序
@@ -401,12 +410,12 @@ const heapAdjust = (arr, s, m) => {
 - 初始构建堆
 - 在重建堆时的反复筛选
 
-在构建堆的过程中，因为是完全二叉树从**最下层最右边的非终端结点**开始构建，将它与其孩子进行比较和若有必要的互换，对于每个非终端结点来说，其实最多进行两次比较和互换操作，因此整个构建堆的时间复杂度为O(n)。
+在构建堆的过程中，因为是完全二叉树从**最下层最右边的非终端结点**开始构建，将它与其孩子进行比较和若有必要的互换。每向下一层最多比较两次，一个结点可以下沉多层。把所有结点按可下沉的高度累加，整个构建堆的时间复杂度为O(n)。
 在正式排序时，第i次取堆顶记录重建堆需要用O(logi)的时间（完全二叉树的某个结点到根结点的距离为|log(2)n| + 1），并且需要取 n-1 次堆顶记录，因此，重建堆的时间复杂度为O(nlogn)。
 
 所以总体来说，堆排序的时间复杂度为**O(nlogn)**。
 
-由于堆排序对原始记录的排序状态并不敏感，因此它无论是最好、最坏和平均时间复杂度均为O(nlogn)。这在性能上显然要远远好过于冒泡、简单选择、直接插入的O(n2)的时间复杂度了。 空间复杂度上，它只有一个用来交换的暂存单元，也非常的不错。不过由于记录的比较与交换是跳跃式进行，因此堆排序也是一种不稳定的排序方法。
+堆排序的最坏及平均时间复杂度为O(nlogn)。对于这里带提前退出的实现，所有关键字相等时，每次筛选都在第一层结束。空间复杂度上，它只有一个用来交换的暂存单元，也非常的不错。不过由于记录的比较与交换是跳跃式进行，因此堆排序也是一种不稳定的排序方法。
 另外，由于初始构建堆所需的比较次数较多，因此，它并不适合待排序序列个数较少的情况。
 
 
@@ -459,43 +468,36 @@ void Merge(int SR[], int TR[], int i, int m, int n) {
 ```js
 // 我的 JS 归并排序实现
 const mergeSort = (arr) => {
-    MSort(arr, arr, 0, arr.length - 1);
-}
+    const buffer = new Array(arr.length);
 
-const MSort = (SR, TR, s, t) => {
-    let m;
-    const TR1 = [];
-    if (s === t) {
-        TR[s] = SR[s];
-    } else {
-        m = Math.floor((s + t) / 2);
-        MSort(SR, TR1, s, m);
-        MSort(SR, TR1, m + 1, t);
-        Merge(TR1, TR, s, m, t);
+    function sortRun(start, end) {
+        if (end - start < 2) {
+            return;
+        }
+        const middle = start + Math.floor((end - start) / 2);
+        sortRun(start, middle);
+        sortRun(middle, end);
+        mergeRuns(arr, buffer, start, middle, end);
     }
-}
 
-const Merge = (SR, TR, i, m, n) => {
-    let j, k, l;
-    // 要非常注意这个 k 的起始点！！！
-    for (j = m + 1, k = i; i <= m && j <= n; k++) {
-        if (SR[i] < SR[j]) {
-            TR[k] = SR[i++];
+    sortRun(0, arr.length);
+};
+
+const mergeRuns = (arr, buffer, start, middle, end) => {
+    let left = start;
+    let right = middle;
+    // 要非常注意这个 index 的起始点！！！
+    for (let index = start; index < end; index++) {
+        if (left < middle && (right === end || arr[left] <= arr[right])) {
+            buffer[index] = arr[left++];
         } else {
-            TR[k] = SR[j++];
+            buffer[index] = arr[right++];
         }
     }
-    if (i <= m) {
-        for (l = 0; l <= m - i; l++) {
-            TR[k + l] = SR[i + l];
-        }
+    for (let index = start; index < end; index++) {
+        arr[index] = buffer[index];
     }
-    if (j <= n) {
-        for (l = 0; l <= n - 1; l++) {
-            TR[k + l] = SR[j + l];
-        }
-    }
-}
+};
 ```
 
 ## 9.8.2 归并排序复杂度分析
@@ -506,9 +508,9 @@ const Merge = (SR, TR, i, m, n) => {
 因此，总的时间复杂度为**O(nlogn)** ，而且这是归并排序算法中最好、最坏、平均的时间性能。
 
 空间复杂度：
-由于归并排序在归并过程中需要<u>与原始记录序列同样数量的存储空间存放归并结果</u>以及<u>递归时深度为log2n的栈空间</u>，因此空间复杂度为**O(nlogn)**。
+由于归并排序在归并过程中需要<u>与原始记录序列同样数量的存储空间存放归并结果</u>以及<u>递归时深度为log2n的栈空间</u>，因此空间复杂度为**O(n)**。
 
-另外，对代码进行仔细研究，发现Merge函数中有if(SR[i]<SR[j])语句，这就说明它需要两两比较，不存在跳跃，因此归并排序是一种稳定的排序算法。
+另外，对代码进行仔细研究，发现上面的 JS 版合并时遇到相同关键字会先取左侧，保持相同关键字原来的先后顺序，因此这种写法的归并排序是稳定的。书中 C 摘录用严格小于，会在相等时先取右侧。
 也就是说，归并排序是一种比较占用内存，但却效率高且稳定的算法。
 
 ## 9.8.3 非递归实现归并排序
@@ -547,31 +549,15 @@ void MergePass(int SR[], int TR[], int k, int n) {
 ```js
 // 我的归并排序【非递归】JS 实现
 const mergeSort2 = (arr) => {
-    let k = 1; // k 为间隔
-    const TR = [];
-    while (k < arr.length) {
-        mergePass(arr, TR, k);
-        k *= 2;
-        mergePass(TR, arr, k);
-        k *= 2;
-    }
-}
-
-const mergePass = (SR, TR, k) => {
-    let i = 0;
-    let j;
-    const n = SR.length - 1;
-    while (i <= n - 2 * k + 1) {
-        Merge(SR, TR, i, i + k - 1, i + 2 * k - 1);
-    }
-    if (i < n - k + 1) {
-        Merge(SR, TR, i, i + k - 1, n);
-    } else {
-        for (j = i; j <= n; j++) {
-            TR[j] = SR[j];
+    const buffer = new Array(arr.length);
+    for (let width = 1; width < arr.length; width *= 2) {
+        for (let start = 0; start + width < arr.length; start += 2 * width) {
+            const middle = start + width;
+            const end = Math.min(start + 2 * width, arr.length);
+            mergeRuns(arr, buffer, start, middle, end);
         }
     }
-}
+};
 ```
 
 
@@ -726,70 +712,56 @@ void QSort1(SqList *L, int low, int high) {
 ```
 当我们将if改成while后（见！代码部分），因为第一次递归以后，变量low就没有用处了，所以可以将pivot+1赋值给low，再循环后，来一次Partition(L,low,high)，其效果等同于“QSort(L,pivot+1,high);”。结果相同，但因采用迭代而不是递归的方法可以缩减堆栈深度，从而提高了整体性能。
 
+下面的 JS 实现只递归较短区间，较长区间留给循环，并对较短的末端区间调用前面的 `insertSort`。
+
+
 ```js
 // 我的 JS 快速排序实现（包含优化点）
 const quickSort = (arr) => {
-    QSort(arr, 0, arr.length - 1);
-};
+    const cutoff = 7;
 
-// 优化点4：若待排序数量较小，用直接插入排序
-const MAX_LENGTH_INSERT_SORT = 7;
-const QSort = (arr, low, high) => {
-    if (arr.length > MAX_LENGTH_INSERT_SORT) {
-        let pivot;
-        // 优化点1
-        // if (low < high) {
-        while (low < high) {
-            pivot = partition(arr, low, high);
-            if (pivot > low) {
-                QSort(arr, low, pivot - 1);
+    function sortRange(low, high) {
+        while (high - low + 1 > cutoff) {
+            const pivot = partition(arr, low, high);
+            if (pivot - low < high - pivot) {
+                sortRange(low, pivot - 1);
+                low = pivot + 1;
+            } else {
+                sortRange(pivot + 1, high);
+                high = pivot - 1;
             }
-            // 优化点1：采用迭代而不是递归的方法可以缩减堆栈深度
-            // if (pivot < high) {
-            //     QSort(arr, pivot + 1, high);
-            // }
-            low = pivot + 1;
         }
-    } else {
-        // insertSort(arr);
+        insertSort(arr, low, high + 1);
     }
+
+    sortRange(0, arr.length - 1);
 };
 
 const partition = (arr, low, high) => {
-    // 优化点2：枢轴的选取，尽量取靠近中间的值，让 arr[low] 为中间值
-    // let pivotKey = arr[low];
-    let pivotKey;
-    let m = Math.floor(low + (high - low) / 2);
+    const middle = low + Math.floor((high - low) / 2);
     if (arr[low] > arr[high]) {
         swap(arr, low, high);
     }
-    if (arr[m] > arr[high]) {
-        swap(arr, m, high);
+    if (arr[middle] > arr[high]) {
+        swap(arr, middle, high);
     }
-    if (arr[m] > arr[low]) {
-        swap(arr, m, low);
+    if (arr[middle] > arr[low]) {
+        swap(arr, middle, low);
     }
-    pivotKey = arr[low];
+    const pivot = arr[low];
 
-    // 优化点3：优化不必要的交换，用替换，而不是两两交换
-    let temp = pivotKey;
     while (low < high) {
-        while (low < high && arr[high] >= pivotKey) {
+        while (low < high && arr[high] >= pivot) {
             high--;
         }
-        // 优化点3
-        // swap(arr, low, high);
         arr[low] = arr[high];
 
-        while (low < high && arr[low] <= pivotKey) {
+        while (low < high && arr[low] <= pivot) {
             low++;
         }
-        // 优化点3
-        // swap(arr, low, high);
         arr[high] = arr[low];
     }
-    // 优化点3
-    arr[low] = temp;
+    arr[low] = pivot;
     return low;
 };
 ```

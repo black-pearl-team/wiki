@@ -12,8 +12,7 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 # Preface
 
-This article briefly lists some of the features of Chrome DevTools. It looks like a lot, but you'll remember them once you've used them enough. (Performance isn't covered; I plan to write a separate article on that part.)
-Best enjoyed together with Google's official DevTools docs[^1].
+Pick the panel that can answer the question you have. If one click appears to start two requests, record it in **Network**, then use **Initiator** to identify both callers. If a button has the wrong appearance, inspect the current DOM and computed style in **Elements**. If an old panel survives after it closes, trace the retaining reference in **Memory**. The shortcuts below help move between those observations.[^1] [Memory troubleshooting](performance.md)
 
 
 # General
@@ -46,8 +45,7 @@ Best enjoyed together with Google's official DevTools docs[^1].
 	`console --> right-click -->  "Store as global variable"`
 - Save the stack trace
 	`right-click × --> Save as ...`
-- Copy HTML directly 
- 	`right-click --> save element`
+- Copy HTML directly. In **Elements**, right-click the node and choose **Copy → Copy outerHTML**.
 
 ## Shortcuts and general tips
 
@@ -59,7 +57,7 @@ Best enjoyed together with Google's official DevTools docs[^1].
 ### Switch between DevTools panels
 
 - Switch to the left/right panel: ctrl + \[ and ctrl + \] (⌘ on Mac)
-- ctrl + 1 to ctrl + 9 jump straight to panels 1...9 (ctrl + 1 goes to the Elements panel, ctrl + 4 to the Network panel, and so on) P.S.: disabled by default, DevTools --> Settings --> Preferences --> *Appearance*
+- Open the Command Menu and type a panel name to reach it directly. [Keyboard shortcuts](https://developer.chrome.com/docs/devtools/shortcuts/)
 
 ### Increment/decrement
 
@@ -97,7 +95,7 @@ The Command menu is the quick way to reach features that are tucked away
 ## Using snippets
 
 ### Save a snippet
-- `Source` --> `>>` --> `Snippets` --> `new & save` --> `Ctrl + Enter` ( Mac: `⌘  + Enter`)
+- Open **Sources → Snippets**. Create a snippet, save it, then run it with `Ctrl + Enter` (`⌘ + Enter` on Mac). The snippet runs in the selected page context and can change the page. [Snippets guide](https://developer.chrome.com/docs/devtools/javascript/snippets/)
 
 ### Use snippets anywhere
 - Command --> type !
@@ -114,10 +112,7 @@ You can try some related operations (for example: $1.appendChild($0))
 
 ### `$ and $$`
 
-If the project hasn't defined `$`
-
-- `$ == querySelector`
-- `$$ == querySelectorAll`
+In DevTools Console, `$('div')` finds the first matching `div` in the selected document. `$$('div')` returns an array of matches. A page library can define `$` itself. `document.querySelector('div')` explicitly selects through the DOM API in that case. [Console Utilities](https://developer.chrome.com/docs/devtools/console/utilities/)
 
 ### `$_`
 
@@ -125,11 +120,7 @@ If the project hasn't defined `$`
 
 ### `$i`
 
-To use third-party libraries in the console tab of this tool, first install the *Console Importer*[^2] extension, then import them like this:
-
-- `$i('lodash')`
-- `$i('moment')`
-- ...
+Older notes used `$i` from the Console Importer extension.[^2] The examples here use the built-in Console helpers. To try a third-party library, load the project's declared dependency in its local development build and inspect the same runtime the application uses. [Console Utilities](https://developer.chrome.com/docs/devtools/console/utilities/)
 
 ## Conditional breakpoints
 
@@ -148,8 +139,7 @@ To use third-party libraries in the console tab of this tool, first install the 
 
 3. console.table(): works for arrays, array-likes and objects; pass the columns you want to see as the second argument
 
-4. console.dir(): see the real js object tied to a DOM node  
-div = $('div'): creates a DOM element
+4. `console.dir($('div'))` inspects the JavaScript properties of an existing node. `document.createElement('div')` creates a new detached node.
 
 5. Time an execution  
 `console.time()` — start a timer  
@@ -162,10 +152,7 @@ You can pass in a label
 
 # Network
 
-1. Request initiator shows the call stack  
-Makes it clear which line of which script triggered the request  
-Shows the last step in the call stack that triggered the request  
-Points into some lower-level libraries
+1. For a suspected double request, open Network before reproducing one action. Filter to the route and compare the method and initiator of each row. A script-initiated request can expose a stack. If its top frame is in a shared client library, walk back to the application call site. Two entries with the same path can represent different methods, such as OPTIONS followed by a GET. [Network reference](https://developer.chrome.com/docs/devtools/network/reference/)
 
 2. Filter: type a string or a regular expression to filter requests; Ctrl + Space shows every possible keyword  
 domain
@@ -176,9 +163,9 @@ method
 initiator column: shows the call stack, i.e. which line of which script triggered the request  
 Response Headers: controls which response headers are shown
 
-4. Resend an XHR request (only for requests whose Type in the table is xhr)
+4. A replay action sends another request to the server. For a read-only investigation, use the original **Headers**, **Payload**, **Response** and **Initiator** views. To investigate a side-effecting request, compare the original request with the server's record for the same operation.
 
-5. XHR/fetch breakpoints
+5. If the initiator still leaves the caller unclear, set an XHR/fetch breakpoint in **Sources** using a stable portion of the URL. Reproduce the action in a development environment and inspect the call stack before the matching request is sent. [Breakpoints guide](https://developer.chrome.com/docs/devtools/javascript/breakpoints/)
 ![xhr_breakpoints.png](/tech/web/chrome-devtools/xhr_breakpoints.png)
 
 
@@ -253,12 +240,7 @@ Part of what the color picker offers:
 
 ### Pick your colors visually
 
-The text's color picker (color property) --> Contrast ratio:
-how **the text's color** stands against **the background DevTools assumes for this text**
-
-- A "🚫" next to the number means the contrast is too low
-- A "✅" means the color meets the AA level of *Web Content Accessibility Guidelines (WCAG) 2.0*[^3], which means a contrast ratio of at least 3
-- "✅ ✅" means it meets the AAA level
+Open the color swatch for the text's `color` in **Styles**. The displayed ratio compares foreground against the background DevTools can resolve. WCAG 2.2 contrasts for ordinary text are at least `4.5:1` for AA and `7:1` for AAA. Large text uses `3:1` and `4.5:1` respectively. For example, opaque `#777` on white is about `4.478:1`, which falls short at normal size even though it reaches large-text AA. Use the unrounded value. Check the actual colors of the states being reviewed, including the composited background when it changes.[^3] [WCAG enhanced contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
 
 # Drawer
 
@@ -299,10 +281,10 @@ Drawer --> Quick Source
 
 ### Check code coverage
 
-Drawer --> Coverage
+Open **Show Coverage** from the Command Menu and start recording. Exercise a particular route or state, then read the JavaScript and CSS ranges it used. A lazy-loaded panel can register additional coverage when opened. The recording describes the actions you took, so repeat across the states that need to keep using the code before removing it. [Coverage guide](https://developer.chrome.com/docs/devtools/coverage/)
 ![coverage.png](/tech/web/chrome-devtools/coverage.png)
 
 
-[^1]: [Google's official DevTools docs](https://developers.google.com/web/tools/chrome-devtools/)
+[^1]: [Chrome DevTools documentation](https://developer.chrome.com/docs/devtools/)
 [^2]: [Console Importer](https://chrome.google.com/webstore/detail/console-importer/hgajpakhafplebkdljleajgbpdmplhie/related)
-[^3]: [Web Content Accessibility Guidelines (WCAG) 2.0](https://www.w3.org/TR/UNDERSTANDING-WCAG20/conformance.html)
+[^3]: [WCAG 2.2 minimum text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)

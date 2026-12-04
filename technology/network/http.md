@@ -10,162 +10,72 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 **English** · [中文](/zh/technology/network/http.md)
 
-*Much of the Chinese page is compiled from two Chinese articles (linked below); this English page sums the points up in our own words instead of translating them.*
+A browser opening `https://example.net/` needs two agreements. The client and server agree on how to exchange HTTP messages, for example with HTTP/1.1 or HTTP/2. They also establish TLS to authenticate the server and protect the exchange in transit. This page follows a request from connection reuse through multiplexing and then explains what TLS adds.
+
+*The first English version summarized two articles also cited in the Chinese page. The specifications are linked beside each mechanism below.*
 
 # Main differences between HTTP1.0 and HTTP1.1
 
 ## Persistent connections
-HTTP1.1 keeps connections open (PersistentConnection) and can pipeline requests (Pipelining), so many requests and responses share one TCP connection instead of paying for a new one each time; Connection: keep-alive is on by default, which fixes HTTP1.0's one-connection-per-request cost.
-Reference: [Differences between HTTP1.0, HTTP1.1 and HTTP2.0](https://juejin.cn/post/6844903489596833800) (in Chinese)
+
+HTTP/1.1 keeps a connection open by default unless an endpoint signals that it will close it. A browser can fetch an HTML document and then reuse that TCP connection for another request, avoiding a new TCP handshake. HTTP/1.0 typically closes after each response, though implementations used a keep-alive extension. HTTP/1.1 also permits pipelining, meaning a client can send another request before the preceding response arrives. The server still sends those responses in request order. [RFC 9112, connection management](https://www.rfc-editor.org/rfc/rfc9112.html#section-9)
 
 ## How does HTTP1.1 deal with HTTP's head-of-line blocking problem?
-[The HTTP head-of-line blocking problem] Requests and responses go strictly one after another through a [task queue], so one slow request at the front holds up everything behind it.
-  1. **Concurrent connections**
-  Allowing [several persistent connections per domain] adds more queues, so one blocked queue doesn't stop the rest. RFC2616 allowed a client 2; browsers now allow more, 6 in Chrome.
-  > This doesn't fix HTTP itself; it just spreads the risk over more TCP connections, which then fight over bandwidth and can starve the requests that matter most.
-  2. **Domain sharding**
-  If one domain gets 6 connections, use more domains: spread things over several subdomains of `google.com` that point at the same server, get more parallel connections, and ease head-of-line blocking further.
 
----
+Imagine two pipelined requests on one connection. If the first response needs a slow lookup, the ready second response cannot pass it. This is HTTP-level head-of-line blocking. Additional TCP connections give each connection its own queue. Sites historically used several subdomains to open more connections when browser limits applied. This spreads work across connections, with more handshakes and more connections competing for bandwidth. [RFC 9112, pipelining](https://www.rfc-editor.org/rfc/rfc9112.html#section-9.3.2) · [Original HTTP comparison](https://juejin.cn/post/6844903489596833800) (Chinese)
 
 # How HTTP2.0 improves on HTTP1.x (performance)
-2.0 is about performance; security is HTTPS's job, and it already does it well
 
 ## 1. Header compression
 
-HTTP/1.1 could compress bodies (`Content-Encoding`), but not the headers themselves.
-HTTP1.x headers are large and resent with every request (a GET is almost all headers), so HTTP/2 compresses them with **HPACK**.
+HTTP/1.1 can use `Content-Encoding` for the content, while its header fields are transmitted as text. In HTTP/2, HPACK compresses field blocks. An encoder can reference fields from a fixed table and from a dynamic table updated by earlier field blocks in that direction. Indexing trades connection-scoped state for fewer transmitted bytes when fields recur. HPACK defines a separate prefix encoding for integers and optional Huffman coding for literal strings. A field such as `:method` or `:status` carries information that appeared in the HTTP/1.1 start line. [RFC 7541, HPACK](https://www.rfc-editor.org/rfc/rfc7541.html#section-2) · [RFC 9113, pseudo-header fields](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.3)
 
-HPACK, built for HTTP/2, does two main things:
-- Both sides keep a [hash table] of header fields, so a value seen before is sent as a short index (0, 1, 2, ...) instead of in full, which trims and reuses headers a great deal.
-<img src="/technology/network/http/compressheader.png" alt="compressheader.png" width="70%">
-
-    > Tip
-    HTTP/2 drops the start line: the method, URI and status code become header fields with a ":" prefix to set them apart.
-- It also applies [Huffman coding to integers and strings], giving the most frequent characters the shortest codes for a high compression rate.
+<img src="/technology/network/http/compressheader.png" alt="Selected entries in the fixed HPACK table, including index 2 for GET" width="70%">
 
 ## 2. Multiplexing
-HTTP1.1 only works around head-of-line blocking with more TCP connections; HTTP2.0 solves it inside the HTTP protocol itself.
 
-**The new binary format (Binary Format) [binary framing]**
+HTTP/2 splits messages into binary frames. `HEADERS` starts a field block, `CONTINUATION` can extend it, and `DATA` carries message content. A request and its response use the same stream identifier. Frames from different streams can interleave in the ordered TCP byte stream. The receiver reads the stream identifier to route each frame and follows the ordering rules for that stream. An unfinished field block is one case where continuation frames must follow consecutively.
 
-  HTTP1.x messages (mainly the headers) are **text**. (Text can stand for anything: text, images, video and so on)
-
-  Text is ambiguous for machines (is a line break content or a separator?) and needs a state machine to parse, which is slow, so HTTP/2 switches every message to binary.
-
-  A message is split into binary **frames**: `Headers` frames for the header fields and `Data` frames for the body. Frames don't have to arrive in any order, so nothing waits in line behind anything else, and head-of-line blocking at the HTTP level is gone.
-
-A **bidirectional sequence of binary frames** between the two sides is a **stream (Stream)**. HTTP/2 runs many streams over one TCP connection, which is what [multiplexing] means.
-
-> **If frames arrive out of order, how are they put back together?**
-Only frames of different streams interleave; frames with the same Stream ID always arrive in order, and the receiver reassembles each stream into its request or response.
+The ready second response from the earlier example can now progress while the first response waits on its lookup. If a TCP segment is lost, later bytes can still wait for retransmission across all streams on the connection. Multiplexing removes the rule that one HTTP response has to finish before the next response can begin. TCP retains its own ordering rules. [RFC 9113, framing and streams](https://www.rfc-editor.org/rfc/rfc9113.html#section-4)
 
 ## 3. Setting request priority
-An HTTP/2 frame looks like this:
-<img src="/technology/network/http/binarystream.png" alt="binarystream.png" width="65%">
-A frame has a **frame header** and a **frame body**; the header starts with a three-byte length of the body.
 
-Next comes the **frame type**, roughly either a data frame or a control frame.
-Data frames carry HTTP messages; control frames manage streams. [(For example, using a PRIORITY frame to change a stream's priority.)]
+The frame header has nine bytes. Its three-byte payload length is followed by a type byte, a flags byte, and four bytes containing one reserved bit plus the 31-bit stream ID. Stream ID zero is for connection-level use. Initiators use increasing IDs of their assigned parity within a connection. The client uses odd IDs for new request streams. [RFC 9113, frame layout](https://www.rfc-editor.org/rfc/rfc9113.html#section-4.1) · [RFC 9113, stream identifiers](https://www.rfc-editor.org/rfc/rfc9113.html#section-5.1.1)
 
-Then one byte of **frame flags** (8 bits), such as `END_HEADERS` (end of the header data) and `END_STREAM` (this direction is done sending).
+<img src="/technology/network/http/binarystream.png" alt="Frame layout with one reserved bit next to the 31-bit stream identifier" width="65%">
 
-The last 4 bytes are the `Stream ID`, the **stream identifier** the receiver uses to pick out and reassemble each stream's frames.
+A client's initial `HEADERS` opens a request stream. When either endpoint sets the `END_STREAM` flag on its last message frame, that direction completes and the peer can still send its response or remaining data. `END_HEADERS` separately marks the end of the field block. The picture depicts the client finishing first. [RFC 9113, stream states](https://www.rfc-editor.org/rfc/rfc9113.html#section-5.1)
 
-A normal request and response goes like this:
-<img src="/technology/network/http/request&amp;response.png" alt="request&amp;response.png" width="50%">
-Both sides start idle; the client's Headers frame opens a stream with a new `Stream ID`, the server opens its side when it receives it, and then both can send data and control frames.
+<img src="/technology/network/http/request&amp;response.png" alt="Client and server open a stream, close their sending sides in turn and then close the stream" width="50%">
 
-To close, the client sends `END_STREAM` and becomes half-closed: it can still receive but not send.
-
-The server, on receiving `END_STREAM`, is half-closed the other way round (it can send, not receive), then sends its own `END_STREAM`, and the stream is closed.
-
-Each new stream takes the next ID; when the IDs run out, a new TCP connection starts counting again. The field is 4 bytes with the top bit reserved, so there are 2 to the 31st power IDs, about 2.1 billion.
-
-Stream characteristics:
-  - Concurrency. One HTTP/2 connection carries many frames at once, unlike HTTP/1; this is the basis of multiplexing.
-  - Incrementing. Stream IDs are never reused; they only go up, and a new TCP connection starts over.
-  - Bidirectionality. Client and server can both open streams, and either can send or receive.
-  - Settable priority. Frames can be prioritized so the server handles important resources first.
-
+A client may express a preference such as serving a stylesheet before a large image. The recipient's scheduler decides how to use it. The original HTTP/2 dependency-tree signal and `PRIORITY` frame are deprecated. RFC 9218 defines a `Priority` header field and priority updates. [RFC 9113, priority](https://www.rfc-editor.org/rfc/rfc9113.html#section-5.3) · [RFC 9218](https://www.rfc-editor.org/rfc/rfc9218.html)
 
 ## 4. Server Push
-An HTTP/2 server doesn't just answer requests; it can open streams itself. When the browser asks for an HTML file, the server can push the resources that HTML references along with it, so the client waits less.
 
----
+HTTP/2 defines `PUSH_PROMISE`, which allows a server to offer a resource associated with an existing request. For example, a server returning HTML could also provide a referenced stylesheet on a separate push stream if the client permits push. Chrome disabled HTTP/2 push by default starting with version 106. Browser support is a separate condition from the feature's presence in the protocol. [RFC 9113, server push](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.4) · [Chrome's removal announcement](https://developer.chrome.com/blog/removing-push)
 
 # HTTPS
 
-HTTPS isn't a new application-layer protocol; it's HTTP with its communication layer swapped for SSL/TLS.
-
-SSL, the **Secure Sockets Layer**, sits at the session layer (layer 5) of the OSI seven-layer model.
-After three major versions, SSL was standardized as **TLS (Transport Layer Security)**; TLS/1.2 is the mainstream version now.
-
-HTTPS adds three things over HTTP:
-- Authentication: a third party can't impersonate the server (or the client)
-- Privacy: content is symmetrically encrypted with a unique key for each connection
-- Integrity: content is checked for tampering in transit
-
-**In short, HTTPS is HTTP wrapped in SSL.**
-With SSL, HTTP gains encryption, certificates and integrity protection.
-
-<img src="/technology/network/http/https.png" alt="https.png" width="50%">
-
-TLS/SSL rests on three kinds of basic algorithms:
-- Asymmetric encryption: for authentication and key exchange
-- Symmetric encryption: for encrypting data with the agreed key
-- Hash functions: for checking integrity
+For an `https` URL, TLS adds server authentication, confidentiality and integrity to HTTP in transit. Client authentication is optional. A browser and server can negotiate whether to carry HTTP/1.1 or HTTP/2 inside TLS, so either version can serve an `https` URL. The following example assumes a new TLS 1.3 connection with certificate-based server authentication. [RFC 8446, TLS 1.3 overview](https://www.rfc-editor.org/rfc/rfc8446.html#section-2) · [RFC 9113, HTTP/2 for HTTPS](https://www.rfc-editor.org/rfc/rfc9113.html#section-3.2)
 
 ## Solving possible eavesdropping on content: encryption
-Asymmetric encryption is used to exchange a key, then symmetric encryption for the rest of the conversation.
 
-In practice:
-The sender encrypts a symmetric key with the receiver's public key, the receiver decrypts it with its private key, and from then on both sides use that symmetric key. So HTTPS combines both kinds of encryption.
+In a full handshake using ephemeral Diffie–Hellman, the client and server exchange public key shares and independently derive a shared secret. TLS derives traffic keys from that secret and the handshake. After the handshake, the endpoints use efficient symmetric authenticated encryption to send application data. The public key in the server certificate has a separate role in proving the server's identity. [RFC 8446, key exchange](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.2.8) · [RFC 8446, key schedule](https://www.rfc-editor.org/rfc/rfc8446.html#section-7.1)
 
 ## Solving possible tampering with messages: digital signatures
-Data passing through many intermediate nodes can't be read, but it could still be altered; a digital signature is how integrity gets checked.
 
-A digital signature does two things:
-- It proves the message came from the sender, since nobody else can produce the sender's signature.
-- It proves the message wasn't changed along the way.
-
-    **How a digital signature is generated:**
-    <img src="/technology/network/http/generatesignature.png" alt="generatesignature.png" width="85%">
-
-    Sender: **hash the text into a digest**, **encrypt the digest with the sender's private key** to get the signature, and send it along with the text.
-
-    **How a digital signature is checked:**
-    <img src="/technology/network/http/checksignature.png" alt="checksignature.png" width="85%">
-
-    Receiver: **decrypt the signature with the sender's public key** to get the digest back, **hash the received text** again, and compare the two; a match means the message arrived intact.
+During the handshake the server signs the handshake transcript through `CertificateVerify`. The client checks that signature with the public key from the server certificate, confirming the server has the corresponding private key and has signed this handshake. When application data starts to flow, authenticated encryption protects each TLS record. The receiver rejects a record whose authentication check fails. [RFC 8446, CertificateVerify](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.4.3) · [RFC 8446, record protection](https://www.rfc-editor.org/rfc/rfc8446.html#section-5.2)
 
 ## Solving possible impersonation of the communicating parties: digital certificates
 
-Certificate Authority (CA for short)
-A CA is a third party that both client and server trust.
+A certification authority, or CA, issues a signed certificate that binds a public key to one or more service names. To visit `example.net`, the client validates a path from the presented certificate to a trust anchor, checks validity, and matches the expected name with the certificate's subject alternative names. A certificate for a different name can have a valid signature and still fail that last check. Successful validation plus the handshake proof of private-key possession authenticates the server for the requested name. [RFC 9525, service identity](https://www.rfc-editor.org/rfc/rfc9525.html#section-6) · [RFC 5280, path validation](https://www.rfc-editor.org/rfc/rfc5280.html#section-6)
 
-How a CA issues a certificate:
-- The server's operator sends the CA its public key, organization info and domain, and applies for certification;
-- The CA checks the details online and offline (does the organization exist, is the business legitimate, does it own the domain, and so on);
-- If everything checks out, the CA issues a **certificate**.
-A certificate holds, in plaintext, **the applicant's public key**, the applicant's organization details, **information about the issuing CA**, the validity period and the serial number, plus a **signature**.
-The signature is made by **hashing** that plaintext into a **digest** and encrypting the digest with the CA's private key;
-- When the Client connects, the Server sends its certificate;
-- The Client hashes the certificate's plaintext the same way, decrypts the signature with the CA's public key, and compares the result with the **digest**; a match proves the certificate, and so the server's public key, can be trusted.
-(Trusted CAs' public keys come built into the browser.)
-- The client also checks the certificate's domain, validity period and so on; if the issuing CA isn't one it trusts, it can't find that CA's certificate and rejects the server's certificate.
-<img src="/technology/network/http/certificateauthority.png" alt="certificateauthority.png" width="75%">
-
-
-Reference: [An in-depth look at how HTTPS works](https://github.com/ljianshu/Blog/issues/50) (in Chinese)
-
-Finally:
-
-![httpsflow.png](/technology/network/http/httpsflow.png)
-
+The original diagram illustrates legacy RSA key transport. In that TLS handshake, the client encrypts a premaster secret with the server's RSA public key. Use the TLS 1.3 flow above when following a modern certificate-based handshake. [Original diagram](/technology/network/http/httpsflow.png) · [Original HTTPS article](https://github.com/ljianshu/Blog/issues/50) (Chinese) · [RFC 5246, RSA key exchange](https://www.rfc-editor.org/rfc/rfc5246.html#section-7.4.7.1)
 
 # Summary
-- HTTPS optimizes HTTP for security
-- HTTP2.0 optimizes HTTP for performance
 
-<img src="/technology/network/http/summary.png" alt="summary.png" width="65%">
+| Question | What to check |
+| --- | --- |
+| Do requests share a connection? | HTTP/1.1 reuses persistent connections. HTTP/2 can run several exchanges at once over one connection. |
+| Why can a response be waiting? | On a pipelined HTTP/1.1 connection, an earlier response can hold it up. On HTTP/2, TCP loss can delay data across streams. |
+| Are the bytes protected in transit, and which server answered? | For an `https` URL, check TLS and the identity the client validated. Then check the negotiated HTTP version to understand how messages move. |

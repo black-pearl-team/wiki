@@ -12,7 +12,7 @@ dateCreated: 2026-09-30T13:35:19.000Z
 
 # Introduction
 
-Unlike the development of the past, which was about page display, interaction and data presentation, more and more mature concepts and technologies are being poured into today's big front-end ecosystem.
+Suppose a page imports a utility library, a stylesheet and an image. The browser needs URLs it can actually load. Webpack starts from the source entry, follows the dependencies and emits a JavaScript bundle and related files. This article builds that example in stages, then shows how to tell when a local module belongs in the first bundle or is loaded later.
 
 ## Front-end engineering
 
@@ -81,16 +81,18 @@ Since Webpack can solve part of the problems of front-end engineering, next we'l
 
 We start from a simple example[^4] to understand how Webpack organizes and compiles modules written in JavaScript, and finally outputs them into an HTML page.
 
-First create a new directory and install the necessary Webpack dependencies and command-line tool. All our later examples iterate on [this project](https://github.com/L-Jovi/latte-web/tree/master/build/webpack), starting here with [`getting-started`](https://github.com/L-Jovi/latte-web/tree/master/build/webpack/getting-started).
+Use one empty demo directory throughout. Run each build from the directory containing `package.json` and `webpack.config.cjs`. The steps here use Webpack 5. The companion Latte Web exercise uses a generated HTML page from the start. [Latte Web getting-started example](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/getting-started)
 
 ```bash
 mkdir webpack-demo && cd webpack-demo
 npm init -y
-npm install webpack webpack-cli --save-dev
-mkdir getting-started && cd getting-started
+npm pkg set type=module
+npm install --save-dev webpack@5.113.0 webpack-cli@6.0.1
+npm install lodash@4.18.1
+mkdir -p src dist
 ```
 
-Add an HTML template and source files so the directory matches the structure below.
+Add an HTML template and source files so the directory matches the structure below. The package uses ES modules for its `src/*.js` files. The `.cjs` suffix keeps the build configuration in CommonJS so it can use `require` and `module.exports`.
 
 ```bash
 .
@@ -98,15 +100,11 @@ Add an HTML template and source files so the directory matches the structure bel
 │   └── index.html
 ├── src
 │   └── index.js
-└── webpack.config.js
+└── webpack.config.cjs
 
 ```
 
-Add some simple JavaScript to `index.js`, and to simulate an outside experience similar to JQuery, bring in Lodash as a utility library dependency.
-
-```bash
-npm install --save lodash
-```
+Put the following in `src/index.js`. The Lodash import gives Webpack an external package to resolve from this entry.
 
 ```js
 import _ from 'lodash'
@@ -122,20 +120,21 @@ function component() {
 document.body.appendChild(component())
 ```
 
-Although Webpack has supported running without configuration since Webpack 4, to make the later iterations easier we go on to add a `webpack.config.js` configuration.
+Although Webpack has supported running without configuration since Webpack 4, to make the later iterations easier we go on to add a `webpack.config.cjs` configuration.
 
-The configuration below makes Webpack start from `src/index.js` as the project entry and look for every dependency related to this file, then convert the ES6 logic in it into JavaScript that mainstream browsers can run, and output it to `dist/bundle.js`.
+The configuration below follows imports starting at `src/index.js` and writes `dist/bundle.js`. Bundling module formats and transpiling source syntax for older browsers are separate decisions. A browser compatibility requirement belongs in the build target and any source transpiler configuration. [Webpack getting started](https://webpack.js.org/guides/getting-started/)
 
 ```js
-const path = require('path')
+const path = require('node:path');
 
 module.exports = {
+  mode: 'development',
   entry: './src/index.js',
   output: {
     filename: 'bundle.js',
-    path: path.resolve(__dirname, 'dist')
-  }
-}
+    path: path.resolve(__dirname, 'dist'),
+  },
+};
 ```
 
 Next, prepare the HTML template and bring in the JavaScript file above.
@@ -148,7 +147,7 @@ Next, prepare the HTML template and bring in the JavaScript file above.
     <title>Getting Started</title>
   </head>
   <body>
-    <script src="./bundle.js"></script>
+    <script defer src="./bundle.js"></script>
   </body>
 </html>
 ```
@@ -156,18 +155,18 @@ Next, prepare the HTML template and bring in the JavaScript file above.
 Finally, run the Webpack command with npx.
 
 ```bash
-$ npx webpack
+npx webpack
 ```
 
-Open `dist/index.html`, and you'll see that the JavaScript logic above and the external dependency Lodash have both been organized by Webpack into the HTML template output, printing `Hello Webpack`.
+Open `dist/index.html`. The hand-written HTML loads `bundle.js`, which contains the entry code and Lodash. The bundle adds `Hello Webpack` to the page.
 
 ## Asset management
 
-The project from the last section can already turn ES6 logic into mainstream JavaScript that browsers can run, and bundles the external dependency Lodash into the final `bundle.js` as well, but in a real project we also need to handle stylesheets, images and many other kinds of asset files.
+The first build packages the JavaScript. This build shows three different ways the bundle can refer to other files. CSS is transformed into runtime style content, the image import produces the URL of an emitted file, and the XML import provides the original text.
 
-In this section we configure things to handle that; for the changes, see [`asset-management`](https://github.com/L-Jovi/latte-web/tree/master/build/webpack/asset-management).
+In this section we configure things to handle that; for the changes, see [`asset-management`](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/asset-management).
 
-In the `src` directory, create an image file [`icon.jpg`](https://github.com/L-Jovi/latte-web/blob/master/build/webpack/asset-management/src/icon.jpg), an XML file [`data.xml`](https://github.com/L-Jovi/latte-web/blob/master/build/webpack/asset-management/src/data.xml) and a CSS file [`style.css`](https://github.com/L-Jovi/latte-web/blob/master/build/webpack/asset-management/src/style.css), then change the logic of `src/index.js`.
+Put any small JPEG at `src/icon.jpg`. Put `<catalog><item>Hello webpack</item></catalog>` in `src/data.xml`, add the `src/style.css` shown below, and replace `src/index.js` with this code. The historical demo used separate file and XML loaders. [Latte Web asset inputs](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/asset-management/src)
 
 ```js
 import _ from 'lodash'
@@ -211,68 +210,40 @@ You may have noticed that we've been writing ES6 all along, and Webpack, through
 - Assets
 - WebAssembly modules
 
-In this example, each of the three file types added above also needs Webpack configuration: change `webpack.config.js` so that the `module` property matches the different file types with regular expressions and picks the corresponding module loader to process them.
+The new rules match file types by extension. Webpack 5's `asset/resource` emits the JPEG and returns its URL to both JavaScript and CSS. `asset/source` gives the JavaScript the XML contents as a string. [Asset Modules](https://webpack.js.org/guides/asset-modules/)
 
-Take CSS as the example. When Webpack matches a file ending in `.css` and finds that several loaders need to process it, it calls them as a chain in **reverse** order: first `css-loader` compiles the CSS file brought in by `import './style.css'` in `index.js`, then the output is passed to the next module, `style-loader`, which adds the styles to the `<head>` tag of the final HTML template.
+For CSS, the normal loaders run right to left. `css-loader` handles the CSS and follows its `url()` to the image. `style-loader` puts the generated CSS into a style element when the bundle runs in the browser. The static HTML file still only loads the script. [style-loader](https://webpack.js.org/loaders/style-loader/)
 
 ```js
-const path = require('path')
+const path = require('node:path');
 
 module.exports = {
+  mode: 'development',
   entry: './src/index.js',
   output: {
     filename: 'bundle.js',
-    path: path.resolve(__dirname, 'dist')
+    path: path.resolve(__dirname, 'dist'),
   },
   module: {
     rules: [
-      {
-        test: /\.css$/,
-        use: [
-          'style-loader',
-          'css-loader',
-        ]
-      },
-      {
-        test: /\.(png|svg|jpg|gif)$/,
-        use: [
-          'file-loader',
-        ]
-      },
-      {
-        test: /\.(woff|woff2|eot|ttf|otf)$/,
-        use: [
-          'file-loader',
-        ]
-      },
-      {
-        test: /\.(csv|tsv)$/,
-        use: [
-          'csv-loader'
-        ]
-      },
-      {
-        test: /\.xml$/,
-        use: [
-          'xml-loader'
-        ]
-      }
-    ]
-  }
-}
+      { test: /\.css$/, use: ['style-loader', 'css-loader'] },
+      { test: /\.(png|svg|jpe?g|gif)$/, type: 'asset/resource' },
+      { test: /\.xml$/, type: 'asset/source' },
+    ],
+  },
+};
 ```
 
-Finally, install the module-handling dependencies above in the same directory as `package.json`; once that succeeds, run `npx webpack` again and you'll see the output in `dist`.
+Install the CSS loaders at the project root and build again. Check that `dist` contains the image, then open `dist/index.html` to see the styled output and the XML text in the console.
 
 ```bash
-yarn add style-loader css-loader file-loader csv-loader xml-loader -D
+npm install --save-dev style-loader@4.0.0 css-loader@7.1.5
+npx webpack
 ```
 
 ## Output management
 
-So far we can handle the different types of files and assets brought into the project, but as the project grows, it can't always be one `src/index.js` bundled into one `dist/bundle.js` that takes care of everything; more modules and dependencies will come in, and at that point the code modules need to be split.
-
-We call this kind of splitting output management; for this section's changes, see [`output-management`](https://github.com/L-Jovi/latte-web/tree/master/build/webpack/output-management).
+Replace the asset example with a button that imports a local `print.js`. Both files belong to one entry initially because the import is static. The build can generate the HTML that points at that entry's hashed JavaScript filename. A later dynamic import produces a second chunk so you can compare how the two files are loaded. Latte Web also shows what happens with two explicitly named entries. [Latte Web two-entry example](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/output-management)
 
 To simulate an extra module referenced from the entry, we change `src/index.js` to:
 
@@ -305,59 +276,79 @@ export default function printMe() {
 }
 ```
 
-Up to the last section, we kept a hand-maintained `index.html` template in the bundled output directory `dist`. Now we let Webpack manage this step too: before each build, clear out every existing file in the output directory `dist`, then generate the HTML template with a plugin, linked to all of Webpack's final compiled output.
+Use the following configuration after replacing `src/index.js` and adding `src/print.js`. This stage generates the HTML, and `output.clean` removes stale files in `dist`. Keep files written by hand outside this generated directory from this point on. [Webpack output configuration](https://webpack.js.org/configuration/output/#outputclean)
 
 ```js
-const path = require('path')
-const { CleanWebpackPlugin } = require('clean-webpack-plugin')
-const HtmlWebpackPlugin = require('html-webpack-plugin')
+const path = require('node:path');
+const HtmlWebpackPlugin = require('html-webpack-plugin');
 
 module.exports = {
-  entry: {
-    app: './src/index.js',
-    print: './src/print.js',
-  },
-
+  mode: 'development',
+  entry: { app: './src/index.js' },
   output: {
-    filename: '[name].bundle.js',
-    path: path.resolve(__dirname, 'dist')
+    filename: '[name].[contenthash].js',
+    path: path.resolve(__dirname, 'dist'),
+    clean: true,
   },
-
-  plugins: [
-    new CleanWebpackPlugin(),
-    new HtmlWebpackPlugin({
-      title: 'Output Management'
-    })
-  ]
-}
+  plugins: [new HtmlWebpackPlugin({ title: 'Output Management' })],
+};
 ```
 
-Note that Webpack uses the `plugins` property to call the right plugins at the right moments in the different stages of compilation. Unlike modules, the calls here run in order: first `clean-webpack-plugin` clears the existing content under `dist`, then `html-webpack-plugin` is called to generate the HTML template linked to the project's dependencies.
+Plugins register for build hooks. `HtmlWebpackPlugin` reads the emitted entry assets when it generates `index.html`. Run the build and compare the script's `src` with the hashed JavaScript filename on disk. Open the generated page and press the button to exercise the static import. [Output guide](https://webpack.js.org/guides/output-management/)
 
-Install this section's new dependencies into `package.json` in the outer directory yourself, then run `npx webpack` and look at the HTML file in `dist`. By now every file in the output directory is managed by Webpack's bundling process.
+```bash
+npm install --save-dev html-webpack-plugin@5.6.8
+npx webpack
+```
 
 ## Development
 
+Start from the reproducible one-off build above. Watch mode rebuilds on source edits. A development server can also serve the current build and reload or update the page. [Development guide](https://webpack.js.org/guides/development/)
+
 ## Code splitting
+
+Remove the static `import printMe from './print.js'` line and replace `btn.onclick = printMe` with the following. The clean build now emits a separate chunk for `print.js`. The generated HTML loads the entry. The click asks the runtime to load the additional chunk. On a local HTTP server, record the first click in DevTools Network to see when it is fetched. [Code splitting guide](https://webpack.js.org/guides/code-splitting/)
+
+```js
+btn.onclick = async () => {
+  const { default: printMe } = await import('./print.js');
+  printMe();
+};
+```
 
 ## Caching
 
+With `[contenthash]`, changes to emitted entry code can change its URL. Using the generated HTML keeps the entry URL tied to the same build. When deploying, keep old referenced assets available as long as readers can still receive old HTML. [Caching guide](https://webpack.js.org/guides/caching/)
+
 ## Hot Module Replacement (HMR)
+
+HMR exchanges changed modules in the running development page. An accepting module can preserve surrounding state and must release subscriptions or other resources it replaces. A full page reload creates a new page state. [HMR guide](https://webpack.js.org/guides/hot-module-replacement/)
 
 ## Tree shaking
 
+The build can remove unused exports when it understands the module's imports and side effects. Check a production build to see which code actually stopped shipping. A side-effect declaration must account for modules such as stylesheets that need to run when imported. [Tree shaking guide](https://webpack.js.org/guides/tree-shaking/)
+
 ## Shimming
+
+Legacy code sometimes expects a global that does not appear in its imports. `ProvidePlugin` can insert an import for a known identifier as a compatibility step. Inspect which identifiers the code needs when choosing the shim. [Shimming guide](https://webpack.js.org/guides/shimming/)
 
 ## Plugins
 
+A plugin can act on the compilation as a whole. Here `HtmlWebpackPlugin` sees the entry assets after Webpack determines their filenames, then writes HTML that points to them. [Plugins](https://webpack.js.org/concepts/plugins/)
+
 ## DLL
+
+The older DLL approach prebuilds a set of modules and shares a manifest with app builds that use those exact modules. It depends on keeping the prebuild and app configuration in agreement. [DllPlugin](https://webpack.js.org/plugins/dll-plugin/)
 
 # How Webpack works
 
 ## AST
 
+For JavaScript modules, Webpack parses code into an abstract syntax tree (AST). It discovers module relationships from constructs such as imports and uses the dependency graph to decide what belongs to each chunk. The discovery and output are separate stages. [Under the hood](https://webpack.js.org/concepts/under-the-hood/)
+
 ## Hooks
 
+Compiler and compilation hooks give plugins access to specific points in the build. In the example, HTML generation needs the names of emitted entry assets, so the plugin observes compilation results. A per-file loader transforms module input before that output exists. [Compiler hooks](https://webpack.js.org/api/compiler-hooks/)
 [^1]: [Front-end engineering - Wikipedia](https://en.wikipedia.org/wiki/Front-end_engineering)
 [^2]: [Understanding (all) JavaScript module formats and tools](https://weblogs.asp.net/dixin/understanding-all-javascript-module-formats-and-tools)
 [^3]: [ECMAScript - Wikipedia](https://en.wikipedia.org/wiki/ECMAScript)

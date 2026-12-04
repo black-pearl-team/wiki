@@ -12,11 +12,14 @@ dateCreated: 2020-12-07T07:23:09.114Z
 
 # 前言
 
-此文可看做 Chrome 开发者 Mariko Kosaka 的[《Inside look at modern web browser》](https://developers.google.com/web/updates/2018/09/inside-browser-part1)的译文。
+此文可看做 Chrome 开发者 Mariko Kosaka 的[《Inside look at modern web browser》](https://developer.chrome.com/blog/inside-browser-part1)的译文。
 网络上已存在不同版本、质量的翻译和糅杂。笔者不做糅杂，只愿结合自己的理解，呈现较流畅、平实的语言版本，加入部分专业术语的官方链接，以供参考和理解。
 
 
 > 在这个由 4 部分组成的文章中，我们将在 Chrome 浏览器中由浅至深地探索从高级架构到渲染管道细节的内容。如果您想知道浏览器如何将你的代码变成运转起来的网站，或者不确定为什么某些特定技术会被推荐用来提高性能，那么本系列适合您。
+
+> 注：本文图文沿用 Mariko Kosaka 2018 年的 Chrome 讲解。现在 Chromium 的网络请求可以由独立的网络服务处理，渲染器分配也取决于平台及站点隔离要求。 [Chromium 网络服务](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/services/network/) · [进程模型](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/process_model_and_site_isolation.md)
+
 
 
 # 第一部分
@@ -46,7 +49,7 @@ dateCreated: 2020-12-07T07:23:09.114Z
 
 ![process&threadinmemory.png](/tech/web/browser/process&threadinmemory.png)
 启动应用程序时，将创建一个进程。该程序可能会创建线程来帮助其工作，但这是可选的。
-操作系统为进程提供了一块内存，所有应用程序状态都保留在该专用内存空间中。
+操作系统为进程提供独立的虚拟地址空间。同一进程内的线程共享这个空间；不同进程仍可显式共享一部分内存。
 当关闭应用程序时，该进程也将消失，并且操作系统会释放内存。
 
 ![ipc.png](/tech/web/browser/ipc.png)
@@ -62,8 +65,8 @@ dateCreated: 2020-12-07T07:23:09.114Z
 
 ![browserstruc.png](/tech/web/browser/browserstruc.png)
 顶部是**浏览器进程**，它与负责应用程序不同部分的其他进程进行协调。
-对于**渲染器进程**，将创建多个进程并将其分配给每个选项卡。
-（直到最近，Chrome才尽可能为每个标签提供了一个进程。现在，它尝试赋予每个网站自己的进程，包括iframe。）
+对于**渲染器进程**，Chrome 会按站点隔离及进程复用条件分配，同一个选项卡中的多个 frame 可以分属不同渲染器。
+（原文所说的“直到最近”，指的是 2018 年站点隔离逐步启用前后的变化。）
 
 ## 哪些进程都是管理些什么呢？
 
@@ -73,10 +76,13 @@ dateCreated: 2020-12-07T07:23:09.114Z
 控制应用程序的“chrome”部分，包括地址栏，书签，后退和前进按钮。 还处理 Web 浏览器的隐形，特权部分，例如网络请求和文件访问。
 
 - **渲染器进程**
-控制显示网站的 tab 页内的所有内容。
+处理分到自己进程中的文档及 frame。
 
 - **插件进程**
 控制网站使用的所有插件，例如 Flash。
+
+> Flash 是原图的历史例子。Chrome 88 移除了 Flash 支持。 [Chrome 官方公告](https://blog.google/products/chrome/saying-goodbye-flash-chrome/)
+
 
 - **GPU进程**
 与其他进程隔离地处理 GPU 任务。由于 GPU 处理来自多个应用程序的请求并将它们绘制在同一表面上，因此将其分为不同的进程。
@@ -104,7 +110,7 @@ Chrome 正在进行架构更改，以将浏览器程序的每个部分作为一�
 ## 分帧渲染器进程 - 站点隔离
 
 网站隔离可为每个跨网站 iframe 运行单独的渲染器进程。
-“同源策略”[^1]是 Web 的核心安全模型。这样可以确保一个站点未经同意就无法访问其他站点的数据。绕过此策略是安全攻击的主要目标。
+“同源策略”[^1]是 Web 的核心安全模型。这里的源由协议、主机和端口决定，同一站点的不同子域仍可能是不同源。它限制一个源随意读取另一个源的数据。绕过此策略是安全攻击的主要目标。
 **进程隔离**是分离站点的最有效方法。借助 Meltdown 和 Spectre[^2]，我们更加明显地需要使用进程来分离站点。自 Chrome 67 起，默认情况下在桌面上启用“网站隔离”，标签中的每个跨网站 iframe 都会获得单独的渲染器进程。
 
 
@@ -151,17 +157,20 @@ Chrome 正在进行架构更改，以将浏览器程序的每个部分作为一�
 #### 3.1 确定文件MIME类型
 一旦响应体（有效负载）开始进入，网络线程将在必要时查看流的前几个字节。响应的 `Content-Type` 标头应说明数据的类型，但是由于可能丢失或错误，因此在此处进行 [MIME Type 嗅探](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Basics_of_HTTP/MIME_types)。
 
-每一个浏览器在不同的情况下会执行不同的操作。因为这个操作会有一些安全问题，有的 MIME 类型表示可执行内容而有些是不可执行内容。浏览器可以通过请求头 `Content-Type` 来设置 `X-Content-Type-Options` 以阻止MIME嗅探。
+每一个浏览器在不同的情况下会执行不同的操作。因为这个操作会有一些安全问题，有的 MIME 类型表示可执行内容而有些是不可执行内容。服务器可以发送响应头 `X-Content-Type-Options: nosniff`。浏览器会结合响应的 `Content-Type` 和请求用途判断是否阻止加载。 [Fetch 标准](https://fetch.spec.whatwg.org/#x-content-type-options-header)
 
 ![filemimetype.png](/tech/web/browser/filemimetype.png)
 
 #### 3.2 处理不同MIME文件
-如果响应是 HTML 文件，则下一步是将数据传递到**渲染进程**，但是如果是zip文件或其他文件，则意味着这是下载请求，因此他们需要将数据传递到下载管理器。
+如果响应作为 HTML 页面打开，下一步是将数据传递到**渲染进程**。如果响应带有 `Content-Disposition: attachment`，或浏览器决定下载该响应，数据就会交给下载管理器。
 
 #### 3.3 安全检查
 
 - 恶意名单检查：如果域和响应数据在恶意站点名单中，则网络线程将发出警报以显示警告页面。
 - 跨域读取检查：跨源读取拦截（Cross Origin Read Blocking）[^3]检查，以确保敏感的跨站点数据不会进入渲染器进程。
+
+> 这里是 2018 年的 CORB 机制。后来的 Chromium 使用 [Opaque Response Blocking（ORB）](https://github.com/chromium/chromium/tree/main/services/network/orb) 检查一部分 `no-cors` 响应。
+
 ![securitycheckbynetworkthread.png](/tech/web/browser/securitycheckbynetworkthread.png)
 （网络线程检查响应数据是否为来自安全站点的 HTML）
 
@@ -184,7 +193,7 @@ Chrome 正在进行架构更改，以将浏览器程序的每个部分作为一�
 
 此时，地址栏已更新，安全指示符和站点设置UI反映了新页面的站点信息。
 选项卡的会话历史记录将被更新，因此 后退/前进 按钮将逐步浏览刚刚导航到的站点。
-为方便在关闭选项卡或窗口时恢复选项卡/会话，会话历史记录存储在磁盘上。
+为方便在关闭选项卡或窗口时恢复选项卡/会话，浏览器可以保存用于恢复的历史信息，具体取决于会话设置和浏览模式。
 
 ![commitnavigation.png](/tech/web/browser/commitnavigation.png)
 
@@ -203,12 +212,15 @@ Chrome 正在进行架构更改，以将浏览器程序的每个部分作为一�
 但是在这样做之前，它需要检查当前渲染的站点是否关心 `beforeunload` 事件。
 
 beforeunload 可以在尝试导航或关闭选项卡时发出“离开此网站？”警报。选项卡内的所有内容（包括开发者的 JavaScript 代码）都由渲染器进程处理，因此，当新的导航请求出现时，浏览器进程必须与当前渲染器进程进行核对。
+
+> 浏览器是否弹出离开确认还取决于用户之前是否与页面交互、当前浏览模式等条件。 [Page Lifecycle API](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)
+
 ![navitodifferentpage.png](/tech/web/browser/navitodifferentpage.png)
 
-如果导航是从**渲染进程**启动的（例如用户单击链接或客户端 JavaScript 已运行window.location =“ https://newsite.com”），则渲染进程首先检查 `beforeunload` 处理程序。然后，它经历与浏览器进程启动的导航相同的过程。
+如果导航是从**渲染进程**启动的（例如用户单击链接或客户端 JavaScript 已运行 `window.location = "https://newsite.com"`），则渲染进程先处理当前文档离开的相关事件。然后，它经历与浏览器进程启动的导航相似的过程。
 唯一的区别是导航请求从渲染进程开始向浏览器进程启动。
 
-当新的导航与当前渲染的站点不在同一个站点上时，将调用**一个单独的渲染进程**来处理新的导航，而当前的渲染进程将保留来处理诸如卸载之类的事件。
+当新的导航与当前渲染的站点不在同一个站点上时，浏览器可以使用**另一个渲染进程**来处理新的导航。当前文档可能被卸载，也可能留在前进后退缓存里，以便之后恢复。 [前进后退缓存](https://web.dev/articles/bfcache)
 有关更多信息，请参见 **页面生命周期状态概述**[^4] 以及如何使用 **页面生命周期 API**[^5] 挂载事件。
 
 ![asyncunload&navi.png](/tech/web/browser/asyncunload&navi.png)
@@ -220,6 +232,6 @@ beforeunload 可以在尝试导航或关闭选项卡时发出“离开此网站�
 
 [^3]: [跨源读取拦截 Cross Origin Read Blocking（CORB）](https://www.chromium.org/Home/chromium-security/corb-for-developers)
 
-[^4]: [Page Lifecycle API  |  Web  |  Google Developers | Overview of Page Lifecycle states and events](https://developers.google.com/web/updates/2018/07/page-lifecycle-api#overview_of_page_lifecycle_states_and_events) 
+[^4]: [Page Lifecycle states and events](https://developer.chrome.com/docs/web-platform/page-lifecycle-api#overview_of_page_lifecycle_states_and_events)
 
-[^5]: [Page Lifecycle API  |  Web  |  Google Developers](https://developers.google.com/web/updates/2018/07/page-lifecycle-api)
+[^5]: [Page Lifecycle API](https://developer.chrome.com/docs/web-platform/page-lifecycle-api)

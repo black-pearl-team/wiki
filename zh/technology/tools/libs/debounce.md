@@ -32,14 +32,15 @@ dateCreated: 2021-01-05T08:10:04.873Z
 
 ```js
 function debounce(fn, wait = 50) {
-  let timer = 0
-  
-  return function(...args) {
-    if (timer) {
-    	clearTimeout(timer)
+  let timer
+
+  return function (...args) {
+    if (timer !== undefined) {
+      clearTimeout(timer)
     }
     timer = setTimeout(() => {
-    	fn.apply(this, args)
+      timer = undefined
+      fn.apply(this, args)
     }, wait)
   }
 }
@@ -54,7 +55,7 @@ function userAction() {
 	console.log('被扼制的疯狂输入')
 }
     
-const input = document.getElementById('#input')
+const input = document.getElementById('input')
 input.addEventListener('input', debounce(userAction))
 ```
 
@@ -81,12 +82,15 @@ input.addEventListener('input', debounce(userAction))
 
 首先为解决上一小节发现的第一次调用不能马上执行问题，可以在入口处做是否可以调用的判断，为了能够计算从上一次调用到现在已经流逝的时间，判断前做时间戳打点作为参数传入。
 
+> 以下是分步实现的代码片段，省略了各步骤尚未展示的部分。
+
+
 ```js
   function debounced(...args) {
     const time = Date.now()
     const isInvoking = shouldInvoke(time)
     
-    ...
+    // ...
   }
 ```
 
@@ -139,11 +143,11 @@ Lodash 同样提供了用于指定调用产生的时间点参数 `options.leadin
 ```js
 function debounce(func, wait, options) {
   let timerId,
-      lastCallTime
-      result
+      lastCallTime,
+      lastArgs, lastThis, result
     
   let lastInvokeTime = 0
-  let leading = false
+  let leading = Boolean(options?.leading)
   
   function debounced(...args) {
     const time = Date.now()
@@ -151,35 +155,43 @@ function debounce(func, wait, options) {
 
     lastCallTime = time
 
+    lastArgs = args
+    lastThis = this
+
+
     if (isInvoking) {
       if (timerId === undefined) {
         return leadingEdge(lastCallTime)
       }
     }
     
-    ...
+    // ...
   }
 
   return debounced
 }
 ```
 
-当通过了是否调用的限制 `shouldInvoke` 后，我们需要通过判断是否存在一个已经在等待的调用计时，这跟我们最早实现的 `if (timer)` 保持一致，接着回到我们的问题中来，实现一个 `leadingEdge` 功能，用以处理**调用序列开始或结束**的时候立即执行的情况。
+当通过了是否调用的限制 `shouldInvoke` 后，我们需要通过判断是否存在一个已经在等待的调用计时，这跟我们最早实现的 `if (timer)` 保持一致，接着回到我们的问题中来，实现一个 `leadingEdge` 功能，用以处理**调用序列开始**的情况。
 
 ```js
   function invokeFunc(time) {
+    const args = lastArgs
+    const thisArg = lastThis
+    lastArgs = lastThis = undefined
     lastInvokeTime = time
     result = func.apply(thisArg, args)
     return result
   }
-  
+
   function leadingEdge(time) {
     lastInvokeTime = time
-    return leading ? invokeFunc(time) : setTimeout(timerExpired, wait)
+    timerId = setTimeout(timerExpired, wait)
+    return leading ? invokeFunc(time) : result
   }
 ```
 
-我们通过对标志位 `leading` 的判断，处理在**调用序列起点产生调用**的场景，直接触发调用并记录这次触发的时间点。如果是在**调用序列终点调用**，我们就照常处理，开启一个延迟计时器，延迟触发调用。
+我们通过对标志位 `leading` 的判断，处理在**调用序列起点产生调用**的场景，直接触发调用并记录这次触发的时间点。无论是否立即执行，都开启一个延迟计时器，供后续的终点处理使用。
 
 ## 修正调用间需要等待的时间
 
@@ -188,6 +200,9 @@ function debounce(func, wait, options) {
 试想下，每次用户触发最后一次操作，都需要等待固定的 `wait` 时间，一旦这个值设置得能够被用户感知到，就会马上产生 “我做任何动作都会导致当前页面变卡” 的错觉。
 
 那我们就来实现上一节逻辑中出现但没有解释的 `timerExpired` 函数，用以解决计算真实等待时间的问题。
+
+> 这里算的是离最后一次调用还要等多久，并不缩短最后一次输入后的 `wait`。连续输入时如果需要限制最长等待，Lodash 另有 `maxWait` 选项。
+
 
 ```js
   function remainingWait(time) {
@@ -198,6 +213,9 @@ function debounce(func, wait, options) {
   
   function timerExpired() {
     const time = Date.now()
+    if (shouldInvoke(time)) {
+      return trailingEdge(time)
+    }
     timerId = setTimeout(timerExpired, remainingWait(time))
   }
 ```
@@ -208,34 +226,38 @@ function debounce(func, wait, options) {
 
 # 额外功能
 
-来到这里，我们的 `debounce` 已经相对完善，不仅可以正确地处理调用序列的触发时间点，而且能够处理第一次调用的立即执行，最后还可以从体验上动态地计算用户每次触发交互还需要继续等待的延迟时间，看起来一切都已经很完备了，不过 Lodash 依然添加了一些外部功能以便于更加精确的控制去抖动场景。
+来到这里，我们已经可以按调用序列的起点或终点来安排执行，也可以从最近一次调用算出还需要等待的时间。Lodash 依然添加了一些外部功能以便于更加精确的控制去抖动场景。
 
 ```js
 function debounce(func, wait, options) {
   let timerId,
-      lastCallTime
-      result
+      lastCallTime,
+      lastArgs, lastThis, result
     
   let lastInvokeTime = 0
-  let leading = false
+  const leading = Boolean(options?.leading)
+  const trailing = options?.trailing ?? true
   
-  ...
+  // ...
   
   function trailingEdge(time) {
     timerId = undefined
 
-    if (trailing) {
+    if (trailing && lastArgs !== undefined) {
       return invokeFunc(time)
     }
+
+    lastArgs = lastThis = undefined
+
     return result
   }
   
   function cancel() {
     if (timerId !== undefined) {
-      cancelTimer(timerId)
+      clearTimeout(timerId)
     }
     lastInvokeTime = 0
-    lastCallTime = timerId = undefined
+    lastArgs = lastCallTime = lastThis = timerId = undefined
   }
   
   function flush() {
@@ -248,13 +270,20 @@ function debounce(func, wait, options) {
 
     lastCallTime = time
 
+    lastArgs = args
+    lastThis = this
+
+
     if (isInvoking) {
       if (timerId === undefined) {
         return leadingEdge(lastCallTime)
       }
     }
 
-		return result
+    if (timerId === undefined) {
+      timerId = setTimeout(timerExpired, wait)
+    }
+    return result
   }
   
   debounced.cancel = cancel
@@ -263,12 +292,12 @@ function debounce(func, wait, options) {
 }
 ```
 
-上面的主逻辑实现了能够马上取消 debounce 行为的外部功能 `cancel` 和重置 debounce 行为的 `flush` 功能，前者可以立即取消当前的所有延迟计时器，对用户的任何操作都不做限制，后者则将当前时间戳覆盖上一次调用的时间点，意图使延迟计时尽快结束，从而尽快触发调用。
+上面的主逻辑实现了能够马上取消 debounce 行为的外部功能 `cancel` 和使待执行调用立即执行的 `flush` 功能。前者取消当前待执行的调用，之后仍可重新调用；后者在有待执行的末端调用时立即执行并返回结果。
 
-至此，一个相对完整的去抖动功能得以实现，本文旨在从思考中发现并解决关键问题，并没有将所有源码细节一一详尽解释，完整的实现请带着自己的理解参考官方 [Github Lodash Debounce 源代码](https://github.com/lodash/lodash/blob/master/debounce.js)。
+至此，一个相对完整的去抖动功能得以说明，本文旨在从思考中发现并解决关键问题，并没有将所有源码细节一一详尽解释，完整的实现请带着自己的理解参考官方 [Github Lodash Debounce 源代码](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9780-L9895)。
 
 [^1]: [Debouncing and Throttling Explained Through Examples | CSS-Tricks  ](https://css-tricks.com/debouncing-throttling-explained-examples/)
 [^2]: [lodash/lodash: A modern JavaScript utility library delivering modularity, performance, & extras.](https://github.com/lodash/lodash)
-[^3]: [lodash/debounce.js at master · lodash/lodash](https://github.com/lodash/lodash/blob/master/debounce.js)
-[^4]: [lodash/debounce.js at master · lodash/lodash#L184](https://github.com/lodash/lodash/blob/master/debounce.js#L184)
-[^5]: [Lodash Documentation](https://lodash.com/docs/4.17.15#debounce)
+[^3]: [Lodash 4.17.21 debounce 源码](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9780-L9895)
+[^4]: [Lodash 4.17.21 debounced 入口](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9881-L9904)
+[^5]: [Lodash Documentation](https://lodash.com/docs/4.17.21#debounce)

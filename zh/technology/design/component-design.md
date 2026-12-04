@@ -219,8 +219,11 @@ emm......
 # Last but not least, you may need... 
 - 组件按需加载（babel-plugin-import）
 
+> 注：`babel-plugin-import` 在构建时改写组件库的导入路径。组件在运行时首次渲染时再加载，可以用 [React `lazy`](https://zh-hans.react.dev/reference/react/lazy)。
+
+
 
 [^1]: [7 Architectural Attributes of a Reliable React Component
 ](https://dmitripavlutin.com/7-architectural-attributes-of-a-reliable-react-component/)
 [^2]: [Single responsibility principle | Wikipedia](https://en.wikipedia.org/wiki/Single_responsibility_principle)
-[^3]: [受控组件 | React](https://zh-hans.reactjs.org/docs/forms.html#controlled-components)
+[^3]: [受控组件 | React](https://zh-hans.react.dev/learn/sharing-state-between-components#controlled-and-uncontrolled-components)

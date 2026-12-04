@@ -18,7 +18,7 @@ Docker 是一个可以用作[开发和发布应用、部署应用的开源平台
 
 它还能为你隔离多个服务，比如你运行了一个搭建在 Ubuntu 操作系统之上的 Nginx 服务器，或是一个 CentOS 系统安装了 Python 环境并运行了 Flask 服务，你都可以将它们分别打包为不同的镜像，并作为独立的服务运行在同一个宿主机上。
 
-这有些像虚拟机（虽然本质并不相同），在你的宿主机上运行其他操作系统，并在这些操作系统里面运行一些服务或者脚本。
+这有些像虚拟机（虽然本质并不相同），在你的宿主机上运行其它发行版的用户空间，并在里面运行一些服务或者脚本。容器里的程序共享运行这些容器的内核。
 
 ## 安装
 
@@ -31,6 +31,9 @@ Ubuntu 下我们使用 `apt-get` 作为安装工具直接获取 Docker 的二进
 如果下面的命令遇到系统权限问题中止，可自行添加 `sudo` 提升用户权限后重试。
 
 ### 安装前的工作
+
+> 下面是 Docker 19.03 时期在 Ubuntu 上的安装记录，包含当时的 `apt-key` 和终端输出。现在安装应使用 Docker 官方的 [Ubuntu 安装步骤](https://docs.docker.com/engine/install/ubuntu/)，使用独立的 APT keyring 和 `Signed-By`。
+
 
 1. 更新 `apt` 索引源并安装前提依赖。
 ```bash
@@ -68,7 +71,7 @@ $ add-apt-repository \
 
 ### 安装 Docker
 
-完成上面的预处理工作后，直接运行下面的命令开始正式安装 Docker。
+完成上面的预处理工作后，当时用下面的命令开始正式安装 Docker。
 
 ```bash
 $ apt-get update
@@ -83,6 +86,9 @@ $ apt-get install docker-ce docker-ce-cli containerd.io
 $ docker --version
 Docker version 19.03.13, build 4484c46d9d
 ```
+
+> `docker --version` 确认 CLI 版本；要核对 CLI 所连的引擎也能响应，可以再运行 `docker version` 查看 Server 部分。
+
 
 ## 概念
 
@@ -145,7 +151,7 @@ ubuntu                                          latest              f643c72bc252
 ```
 
 3. 查看已经运行的容器。
-通过下面的命令我们可以查看当前存在的容器列表，Docker 会为每个创建的容器分配独立的 `CONTAINER ID` 作为标识，也就是容器的 `hostname`。
+通过下面的命令我们可以查看当前存在的容器列表，Docker 会为每个创建的容器分配独立的 `CONTAINER ID` 作为标识。默认 hostname 通常用容器 ID 的短格式，也可以单独设置。
 ```bash
 $ docker ps --all
 
@@ -236,7 +242,7 @@ COPY . .
   运行 Node.js 的包管理工具 NPM 安装所有 `package.json` 中指定的 Node.js 项目依赖。
   
 5. `EXPOSE 8080`
-  安装完毕依赖后，暴露镜像的 8080 端口，这意味着该镜像一旦运行成为容器，宿主机可以通过 8080 端口与容器通讯，自然也能找到容器中该端口运行的服务。
+  安装完毕依赖后，用 `EXPOSE 8080` 标明容器里的服务预期使用 8080 端口。宿主机需要通过映射访问时，还要像下面一样显式发布端口。 [Dockerfile EXPOSE](https://docs.docker.com/reference/dockerfile/#expose)
   
 6. `CMD [ "npm", "start" ]`
   指定镜像运行成为容器后的默认命令，我们上一节用 `/bin/bash` 作为进入 `ubuntu:latest` 镜像运行的容器后的指定命令。在这里，我们制作好的镜像运行成为容器后会默认运行 `npm start`，这条命令会寻找 `package.json` 中描述的当前 Node.js 项目启动脚本，查看 `package.json` 中得知具体内容为 `node server.js`。
@@ -267,10 +273,10 @@ Step 4/7 : RUN npm install
 最后通过下面的命令创建容器。
 
 ```bash
-$ docker run --publish 8000:8080 --detach --name bb bulletinboard:1.0
+$ docker run --publish 127.0.0.1:8000:8080 --detach --name bb bulletinboard:1.0
 ```
 
-`--publish 8000:8080` 映射宿主机的 8000 端口到容器的 8080 端口，这意味着通过以 `<protocol>://<ip>:<port>` 形式的网络访问宿主机 8000 端口相当于直接访问到了容器的 8080 端口所在的服务（本案例中为上述 `node server.js` 启用的 Node.js 服务）。
+`--publish 127.0.0.1:8000:8080` 映射宿主机回环地址的 8000 端口到容器的 8080 端口，这意味着在宿主机上访问 `http://127.0.0.1:8000` 就可以访问容器的 8080 端口所在的服务（本案例中为上述 `node server.js` 启用的 Node.js 服务）。
 
 `--detach` 表示以后台形式运行，不会像上述 `/bin/bash` 一样交互式地停留在 Terminal 前台等待用户输入。
 
@@ -305,6 +311,9 @@ Docker 提供了 volumes 和 bind mounts 两种方式做服务产生的数据持
 volumes 是官方较为推荐的方式[^8]，因为其完全由 Docker 自行管理，不需要额外借助宿主机的文件目录，而且 volumes 在容器间共享，数据迁移备份、还原，远端云存储，数据加密和跨平台处理均有优势。
 
 最为推荐的理由是，volumes 的技术实现**独立于容器生命周期之外**，换言之，一个使用到 volumes 的容器不会因多了 volumes 而增加体积，容器本身的销毁和重建都不会影响已经存在的 volumes。
+
+> 命名卷可以脱离容器保留；显式删除卷会删除其中的数据，匿名卷在以 `--rm` 运行容器时也可能随容器删除。 [Docker 卷文档](https://docs.docker.com/engine/storage/volumes/)
+
 
 下图简单地描述了 volumes 和 bind mounts 间的区别。
 
@@ -359,15 +368,15 @@ $ docker run -d \
 ```
 上面的命令指定镜像为 `nginx:latest`，通过后台形式创建了一个名为 `devtest` 的容器，并且创建名为 `myvol2` 的 volumes 挂载卷，映射到容器中的目录结构为 `/app`。
 
-这里需要留意 `-v` 参数具备多种语义[^9]。上述命令创建的容器中 `/app` 目录如果本就不存在任何内容，那么 `myvol2` 会实时地映射到该路径中，这意味着，`devtest` 容器创建后在容器内的 `/app` 目录下产生的任何数据都将实时同步到 `myvol2` 中。
+这里需要留意 `-v` 参数具备多种语义[^9]。上述命令把 `myvol2` 挂到容器的 `/app`，挂载后写入该目录的数据由卷保存。
 
-当然，你会想到另一种场景是，如果 `devtest` 容器创建后在 `/app` 内原本就存在内容（一些文件和目录）， 这些内容会直接拷贝到名为 `myvol2` 的挂载卷中。
+当然，你会想到另一种场景是，如果镜像在 `/app` 内原本就存在内容（一些文件和目录），在卷为空而且没有禁用复制时，这些内容默认会拷贝到名为 `myvol2` 的挂载卷中。
 
-最后你也许还会疑问，如果本身 `myvol2` 就已经存在而不是新创建的，而且本身就有内容，这个时候会怎么样呢？其实很简单，Docker 不会舍弃原本就存在于卷中的数据，如果 `devtest` 是新产生的容器并且在 `/app` 下已经存在了内容，此时 `-v myvol2:/app` 会直接使用 `myvol2` 中已经存在的数据覆盖新创建的 `devtest` 中 `/app` 下的所有内容。
+最后你也许还会疑问，如果本身 `myvol2` 就已经存在而不是新创建的，而且本身就有内容，这个时候会怎么样呢？其实很简单，Docker 不会舍弃原本就存在于卷中的数据。`-v myvol2:/app` 会让容器在 `/app` 读到卷的内容，镜像原先的文件只是被挂载遮住。
 
 ### 备份
 
-通过上面的容器使用卷我们可以理解到，volumes 会被 Docker 独立处理存储，不会因为任何与之关联的容器销毁而丢失数据。
+通过上面的容器使用卷我们可以理解到，volumes 会被 Docker 独立处理存储；本例使用的卷会随持有它的容器保留，可以在第二个容器中归档。
 
 一般生产环境下的服务数据会使用独立的备份脚本多点冗余备份，那么在 Docker volumes 中的数据也可以单独打包拷贝出来。
 
@@ -377,11 +386,11 @@ $ docker run -v /dbdata --name dbstore ubuntu /bin/bash
 上述命令创建了一个匿名的挂载卷，映射容器 `dbstore` 中 `/dbdata` 路径下所有文件内容，下面我们会针对该目录下的内容做备份。
 
 ```bash
-$ docker run --rm --volumes-from dbstore -v $(pwd):/backup ubuntu tar cvf /backup/backup.tar /dbdata
+$ docker run --rm --volumes-from dbstore:ro -v "$PWD:/backup" ubuntu tar -C /dbdata -cf /backup/backup.tar .
 ```
 上述命令创建了一个新的容器，`--rm` 会在该容器退出后自动删除容器，不会保留为 `Exited` 状态。该容器会从名为 `dbstore` 的容器中共享同一份挂载卷，`--volumes-from` 会使 `dbstore` 容器中的挂载点 `/dbdata` 挂载于新容器的同样路径下。
 
-`-v $(pwd):/backup` 会把宿主机的当前路径映射到新创建容器中的 `/backup` 目录中，结合最后在新创建容器中的指令 `tar cvf /backup/backup.tar /dbdata` 会将已经共享挂载到当前容器下 `/dbdata` 的数据打包到 `/backup` 目录下并命名为 `backup.tar`，此时因为 `/backup` 已经被映射到宿主机的当前目录下，因此 `/backup/backup.tar` 压缩包从容器中映射到宿主机当前目录下，完成了从 `dbstore` 容器中挂载卷的备份。
+`-v "$PWD:/backup"` 会把宿主机的当前路径映射到新创建容器中的 `/backup` 目录中，结合最后在新创建容器中的指令 `tar -C /dbdata -cf /backup/backup.tar .`，会将已经共享挂载到当前容器下 `/dbdata` 的数据按相对路径打包到 `/backup` 目录下并命名为 `backup.tar`。由于 `/backup` 是宿主机当前目录的挂载点，归档会写到宿主机当前目录下。
 
 ### 还原
 
@@ -393,11 +402,11 @@ $ docker run -v /dbdata --name dbstore2 ubuntu /bin/bash
 上述命令基于 `ubuntu` 镜像创建了名为 `dbstore2` 的容器，并且将 `dbdata` 映射在新的匿名挂载卷中。
 
 ```bash
-$ docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip 1"
+$ docker run --rm --volumes-from dbstore2 -v "$PWD:/backup:ro" ubuntu tar -C /dbdata -xf /backup/backup.tar
 ```
-接着生成一个退出后就会被回收的新容器，该容器共享了 `dbstore2` 的挂载点 `/dbdata`，同时映射宿主机当前路径到容器内的 `/backup` 中，因为映射关系建立，宿主机当前目录下的 `backup.tar` 会直接创建在当前容器中的 `/backup` 下。
+接着生成一个退出后就会被回收的新容器，该容器共享了 `dbstore2` 的挂载点 `/dbdata`，同时映射宿主机当前路径到容器内的 `/backup` 中，容器由此能读取上一步已经创建的 `backup.tar`。
 
-最后当前容器执行了 `bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip 1"`，该命令 `cd` 到 `/dbdata` 目录下随后解压缩 `/backup/backup.tar` 压缩包中的所有内容，这样原先在宿主机当前目录下的备份文件 `backup.tar` 中的内容就被还原到了当前容器的 `/dbdata` 目录下，又因为当前容器与容器 `dbstore2` 的共享卷关系，当前容器 `/dbdata` 目录下解压缩的全部内容被共享到 `dbstore2` 的 `/dbdata` 目录下。
+最后当前容器执行 `tar -C /dbdata -xf /backup/backup.tar`，把宿主机当前目录下的备份文件 `backup.tar` 中的内容还原到当前容器的 `/dbdata` 目录下。又因为当前容器与容器 `dbstore2` 的共享卷关系，解出的内容也会出现在 `dbstore2` 的 `/dbdata` 目录下。
 
 ## 网络
 
@@ -548,7 +557,7 @@ PING google.com (172.217.3.174): 56 data bytes
 2 packets transmitted, 2 packets received, 0% packet loss
 round-trip min/avg/max = 9.841/9.869/9.897 ms
 ```
-我们通过 `ping -c 2` 发送两个数据包请求到 `baidu.com`，发现容器 `alpine1` 是可以连通到互联网的。
+我们通过 `ping -c 2` 请求验证容器 `alpine1` 的对外连通性。原记录中的命令和输出标题显示不同的目的地，这段记录可以看到 Ping 有回复，但不能据此确认是哪个域名。
 
 6. 测试容器间连通
 ```bash
@@ -734,7 +743,7 @@ $ docker network rm alpine-net
 
 ### iptables
 
-Docker 通过更改 iptables 规则实现网络隔离[^13]。
+在 Linux 上，Docker 会为 bridge 网络管理所需的防火墙和转发规则[^13]。具体使用 iptables 还是 nftables，要看引擎的版本和配置。
 
 > 本小节内容等待进一步完善
 {.is-warning}
@@ -743,13 +752,16 @@ Docker 通过更改 iptables 规则实现网络隔离[^13]。
 
 还记得在镜像一节中我们依赖 `node:current-slim` 定制的 Node.js 服务么？在 `Dockerfile` 中我们最终把镜像的 8080 端口暴露给宿主机，运行容器的时候再通过 `-p 8000:8080` 的方式绑定 Host 和容器的端口，这样用户就可以通过宿主机的 IP 地址和 8000 端口访问到容器内的 8080 端口服务了。
 
-但是这样的做法存在一个[问题](https://github.com/moby/moby/issues/22054)，因为 Docker 更改了 iptables 规则，导致 `ufw` 这样的 iptables 应用层防火墙工具失效，这意味着，你通过容器暴露到宿主机的所有端口，即使没有和宿主机端口绑定，也会直接暴露到公网。
+但是这样的做法存在一个[问题](https://github.com/moby/moby/issues/22054)，因为 Docker 的发布端口流量会经过自己的转发和地址转换规则，可能绕过 UFW 通常检查的主机输入链。端口能否从公网访问，要看发布地址、当前路由和有效防火墙规则。 [Docker 防火墙说明](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 
 实际生产场景中，不是所有的服务都需要提供到公网环境中，很多后台数据中心和离线服务都不需要（也不可以）直接被用户访问到，也不能够被 `nmap` 这样的网络扫描工具察觉到，那么在**不破坏 Docker 本身对 iptables 规则的定制前提下，隐藏容器暴露的端口成为了提升生产环境部署安全性的必要措施**。
 
 [@chaifeng](https://github.com/chaifeng) 开源的 [ufw-docker](https://github.com/chaifeng/ufw-docker)[^14] 可以解决上述问题，作者通过修改 `/etc/ufw/after.rules` 处理链规则保留了 Docker 对路由表的处理并支持了 UFW 管理外部网络对容器的访问。
 
 具体细节可以查看 [解决 ufw 和 docker 的问题](https://github.com/chaifeng/ufw-docker#%E8%A7%A3%E5%86%B3-ufw-%E5%92%8C-docker-%E7%9A%84%E9%97%AE%E9%A2%98)。
+
+> 下面保留当时这台 Linux 主机的 UFW 操作与观察。另一台主机要先核对现行的防火墙后端、端口绑定和访问范围，再选择适用的方法。
+
 
 如果不希望手动修改，可以直接安装作者开源的 [ufw-docker 工具](https://github.com/chaifeng/ufw-docker#ufw-docker-%E5%B7%A5%E5%85%B7) 进行规则管理。
 
@@ -812,7 +824,7 @@ Docker 提供一种可以存储和分发镜像的平台称为 Registry[^15]，�
 依赖官方开源提供的 `registry:2` 镜像，我们可以从中方便地运行容器服务。
 
 ```bash
-docker run -d -p 5000:5000 --name registry registry:2
+docker run -d -p 127.0.0.1:5000:5000 --name registry registry:2
 ```
 
 上述命令使我们拥有了一个运行在 5000 端口的镜像托管服务，我们接着推送镜像到上面看看。
@@ -823,21 +835,21 @@ docker run -d -p 5000:5000 --name registry registry:2
 docker pull ubuntu
 ```
 
-然后通过 `tag` 指令重命名本地 ubuntu 镜像的名称。
+然后通过 `tag` 指令给本地 ubuntu 镜像加上一个新名字。
 
 ```bash
 docker image tag ubuntu localhost:5000/myfirstimage
 ```
-需要注意，上面命令中之所以重命名为 `localhost:5000` 的前缀是因为 Docker 对镜像的命名方式[^16]决定了镜像的拉取和推送标识方式均以 `<domain:port>/<image_owner_name>/<image_name>:<image_version>` 的格式展示。
+需要注意，上面命令中的 `localhost:5000` 是仓库地址，后面接仓库名，必要时还可以有命名空间和标签。这里省略了标签，默认是 `latest`。[^16]
 
 用 `docker pull ubuntu` 为例理解，其完整的命令为 `docker pull docker.io/library/ubuntu:latest`。
 
-重命名后，可以直接推送到私有镜像服务中。
+加好标签后，可以直接推送到私有镜像服务中。
 ```bash
 docker push localhost:5000/myfirstimage
 ```
 
-其他能够访问到该服务的客户端可以用类似的方式拉取该镜像。
+在同一台主机上可以用下面的命令拉取该镜像。其他主机需要使用能访问的实际仓库地址。
 ```bash
 docker pull localhost:5000/myfirstimage
 ```
@@ -846,21 +858,18 @@ docker pull localhost:5000/myfirstimage
 
 上一节的方法在生产环境中当然是无法使用的，首先我们需要让外部客户端可以访问到主机，而不是用 `localhost` 的方式做单机模拟。
 
-鉴于 Docker 对 Registry 生产服务的限制，如果要满足外部访问，首先需要对主机的域名支持 TLS[^17]。这里官方推荐使用 [Let’s Encrypt](https://docs.docker.com/registry/deploying/#support-for-lets-encrypt)（一个开源的 CA 提供商）生成主机的私钥和证书。
+如果要让外部客户端访问，首先需要为仓库域名配置客户端信任的 TLS 证书[^17]。这里以 [Let’s Encrypt](https://letsencrypt.org/)（开放的 CA 服务）为例。
 
 1. 购买主机和域名
-  首先你需要获取一台拥有公网 IP 的主机服务器和相关联的域名（假设主机为 Ubuntu 操作系统环境，域名为 `foobar.com`）。
+   首先你需要准备访问仓库的主机和域名（下面以 Ubuntu 和 `foobar.com` 为例）。请换成你实际控制的域名；这里用的 HTTP 独立验证需要让 CA 能访问该域名的 80 端口。
   
-2. 安装 letsencrypt
-  因为 Let’s Encrypt 脚本依赖 Python 实现，而 Ubuntu 较新版本的操作系统都预装了 Python3，所以这里我们只需要安装 pip（Python 的包管理工具）。
-```bash
-apt install -y python3-pip
-```
+2. 安装 Certbot
+   按 [Certbot 官方步骤](https://certbot.eff.org/instructions) 选择对应系统安装。
 
 3. 生成私钥和证书
-  `letsencrypt` 命令会提示你输入一个邮箱账号绑定 TLS 服务。
+   `certbot` 会引导你完成证书签发，下面使用独立验证模式。
 ```bash
-letsencrypt certonly --standalone -d foobar.com
+certbot certonly --standalone -d foobar.com
 ```
 成功后你会在操作系统下面的两个目录中找到证书文件和私钥文件。
 ```bash
@@ -876,16 +885,16 @@ cp /etc/letsencrypt/live/foobar.com/fullchain.pem certs/foobar.com.crt
 cp /etc/letsencrypt/live/foobar.com/privkey.pem certs/foobar.com.key
 ```
 
-然后重新运行 Registry 服务，并把 certs 目录映射到容器内部。
+然后用另一个容器名运行 Registry 服务，并把 certs 目录只读映射到容器内部。以下先在本机验证 TLS，正式向外发布前应配置下一节的认证。
 ```bash
 $ docker run -d \
   --restart=always \
-  --name registry \
-  -v "$(pwd)"/certs:/certs \
+  --name registry-tls \
+  -v "$PWD/certs:/certs:ro" \
   -e REGISTRY_HTTP_ADDR=0.0.0.0:443 \
   -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/foobar.com.crt \
   -e REGISTRY_HTTP_TLS_KEY=/certs/foobar.com.key \
-  -p 443:443 \
+  -p 127.0.0.1:443:443 \
   registry:2
 ```
 上面的命令通过环境变量重新定义运行服务的端口为 443（而不是之前的 5000），并把 `certs` 目录中的证书和私钥文件提供给容器使用。
@@ -898,40 +907,38 @@ $ docker tag ubuntu:16.04 foobar.com/my-ubuntu
 $ docker push foobar.com/my-ubuntu
 ```
 
-推送成功后，在另外的客户端重新获取。
+推送成功后，在能访问示例仓库且信任正确证书的客户端重新获取。按上面的回环绑定，先在宿主机上验证。
 ```bash
 $ docker pull foobar.com/my-ubuntu
 ```
 
-至此我们已经解决了外部访问的安全限制。
+至此我们验证了 TLS 能力。外部访问时还需要进一步限制哪些客户端能推送和拉取镜像。
 
 ### 用户授权
 
-到了上一节，我们虽然可以从外部访问到私有镜像服务，但是这意味着任何人都可以往 `foobar.com` 这个域名的 443 服务推送镜像，这一节我们就通过官方提供的[原生授权方式](https://docs.docker.com/registry/deploying/#native-basic-auth)解决该问题。
+到了上一节，客户端可以验证仓库证书并使用加密连接。如果对外开放却没有认证，能连到仓库的客户端便可能推送和拉取镜像，这一节我们就通过官方提供的[原生授权方式](https://distribution.github.io/distribution/about/deploying/#native-basic-auth)解决该问题。
 
 Docker 使用 Apache 工具 `htpasswd` 生成账户和密码做简单访问限制。
 
 1. 生成账户和密码文件
-  在项目中创建 `auth` 目录，运行 `htpasswd` 命令生成密码和关联的用户文件。
+   在项目中创建 `auth` 目录，运行 `htpasswd` 命令生成密码和关联的用户文件。`-c` 用于新建；已有文件需要保留时，给现有文件增加账号应去掉 `-c`。
 ```bash
-mkdir auth
-htpasswd -Bbn testuser testpassword > auth/htpasswd
+mkdir -p auth
+test ! -e auth/htpasswd && htpasswd -Bc auth/htpasswd testuser
 ```
 
 2. 重新部署 Registry 服务
-  这里为了便于下一步授权理解，我们改为 5000 端口启动容器。
+   这里为了便于下一步授权理解，我们把容器的 5000 端口发布到宿主机回环的 5443 端口。
 ```bash
-$ docker container stop registry
-
 $ docker run -d \
   --restart=always \
-  --name registry \
-  -p 5000:5000 \
-  -v "$(pwd)"/auth:/auth \
+  --name registry-auth \
+  -p 127.0.0.1:5443:5000 \
+  -v "$PWD/auth:/auth:ro" \
   -e "REGISTRY_AUTH=htpasswd" \
   -e "REGISTRY_AUTH_HTPASSWD_REALM=Registry Realm" \
   -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
-  -v "$(pwd)"/certs:/certs \
+  -v "$PWD/certs:/certs:ro" \
   -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/foobar.com.crt \
   -e REGISTRY_HTTP_TLS_KEY=/certs/foobar.com.key \
   registry:2
@@ -939,34 +946,38 @@ $ docker run -d \
 
 3. 登录授权
 ```bash
-$ docker login foobar.com:5000
+$ docker login foobar.com:5443
 ```
 之后就可以如同往常步骤一样推送和拉取私有镜像了。
 
 4. 使用 Compose file 管理部署
-  我们可以把第 3 步以 `docker-compose.yml` 文件形式配置化。
-  ```yaml
-  registry:
-    restart: always
-    image: registry:2
-    ports:
-      - 5000:5000
-    environment:
-      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/foobar.com.crt
-      REGISTRY_HTTP_TLS_KEY: /certs/foobar.com.key
-      REGISTRY_AUTH: htpasswd
-      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
-      REGISTRY_AUTH_HTPASSWD_REALM: Registry Realm
-    volumes:
-      - /path/data:/var/lib/registry
-      - /path/certs:/certs
-      - /path/auth:/auth
-  ```
+   我们可以把上面的部署以 `compose.yaml` 文件形式配置化。Compose 与上一段 `docker run` 任选一种，都会使用本机的 5443 端口。
+   ```yaml
+   services:
+     registry:
+       restart: always
+       image: registry:2
+       ports:
+         - "127.0.0.1:5443:5000"
+       environment:
+         REGISTRY_HTTP_TLS_CERTIFICATE: /certs/foobar.com.crt
+         REGISTRY_HTTP_TLS_KEY: /certs/foobar.com.key
+         REGISTRY_AUTH: htpasswd
+         REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
+         REGISTRY_AUTH_HTPASSWD_REALM: Registry Realm
+       volumes:
+         - registry-data:/var/lib/registry
+         - ./certs:/certs:ro
+         - ./auth:/auth:ro
+
+   volumes:
+     registry-data:
+   ```
   
-  然后使用 `docker-compose` 命令部署。
-  ```bash
-  docker-compose up -d
-  ```
+   然后先用 `docker compose config -q` 检查配置，再启动服务。
+   ```bash
+   docker compose up -d
+   ```
 
 ### RESTful API
 
@@ -1082,7 +1093,7 @@ root         1     0  0 22:05 ?        00:00:01 /sbin/init
 root         2     0  0 22:05 ?        00:00:00 [kthreadd]
 ```
 
-其中一个是 PID 为 1 的 `/sbin/init` 进程，该进程会执行系统初始化任务，另一个 `kthreadd` 进程会调度其他内核进程。
+其中一个是 PID 为 1 的 `/sbin/init` 进程，该进程会执行系统初始化任务，另一个 `kthreadd` 进程负责创建内核线程。
 
 如果你还使用过 `pstree` 指令，就可以看到一个非常形象的进程树打印在终端中，大致长这样。
 
@@ -1114,7 +1125,7 @@ systemd─┬─accounts-daemon─┬─{gdbus}
         ├─systemd-timesyn───{sd-resolve}
         └─systemd-udevd
 ```
-可以留意到，所有进程都被系统服务管理器 systemd 启动，其中 containerd 就是 Docker 产生的进程名，而所有的容器实例，都被名为 containerd-shim 的进程管理，与宿主机的进程隔离。
+可以留意到，这台机器上的用户态服务由 systemd 管理，其中 containerd 和 containerd-shim 参与容器进程的管理。容器看到哪些进程由后面讲到的 PID 命名空间等条件决定。
 
 那么 Docker 是如何实现与宿主机的进程隔离呢？我们对刚才的 Go 代码继续添加 namespaces 中提及的进程隔离所依赖的系统调用接口 `clone` 的 [`CLONE_NEWPID`](https://youtu.be/HPuvDm8IC-4?t=670) 参数，并新增一个 Child 进程方便观察结果。
 
@@ -1169,7 +1180,7 @@ func child() {
     must(cmd.Run())
 }
 ```
-此时重新运行 `go run main.go run /bin/bash` 进入到进程的交互解释环境，输入 `ps` 会看到，该进程中已经无法输出宿主机的其他进程了。
+此时重新运行 `go run main.go run /bin/bash` 进入到进程的交互解释环境，可以观察新的 PID 命名空间。这里仍沿用了宿主机挂载的 `/proc`，所以 `ps` 还可能显示宿主机进程。要让 `ps` 显示新命名空间自己的进程，需要在相应的挂载命名空间中挂载对应的 procfs。 [Linux PID 命名空间](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
 
 ### IPC
 
@@ -1190,15 +1201,15 @@ func child() {
 [^5]: [Docker overview # Docker Engine | Docker Documentation](https://docs.docker.com/get-started/overview/#docker-engine)
 [^6]: [Orientation and setup # Containers and virtual machines | Docker Documentation](https://docs.docker.com/get-started/#containers-and-virtual-machines)
 [^7]: [Build and run your image | Docker Documentation](https://docs.docker.com/get-started/part2/#set-up)
-[^8]: [Use volumes | Docker Documentation](https://docs.docker.com/storage/volumes/)
-[^9]: [Use volumes # choose-the--v-or---mount-flag | Docker Documentation](https://docs.docker.com/storage/volumes/#choose-the--v-or---mount-flag)
+[^8]: [Use volumes | Docker Documentation](https://docs.docker.com/engine/storage/volumes/)
+[^9]: [Use volumes | Docker Documentation](https://docs.docker.com/engine/storage/volumes/#syntax)
 [^10]: [Networking overview | Docker Documentation](https://docs.docker.com/network/)
 [^11]: [Plugins and Services | Docker Documentation](https://docs.docker.com/engine/extend/plugins_services/)
 [^12]: [Networking with standalone containers | Docker Documentation](https://docs.docker.com/network/network-tutorial-standalone/)
-[^13]: [Docker and iptables | Docker Documentation](https://docs.docker.com/network/iptables/)
+[^13]: [Docker packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 [^14]: [chaifeng/ufw-docker: To fix the Docker and UFW security flaw without disabling iptables](https://github.com/chaifeng/ufw-docker)
-[^15]: [Docker Registry | Docker Documentation](https://docs.docker.com/registry/)
-[^16]: [About Registry | Docker Documentation](https://docs.docker.com/registry/introduction/#understanding-image-naming)
-[^17]: [Deploy a registry server | Docker Documentation](https://docs.docker.com/registry/deploying/#run-an-externally-accessible-registry)
+[^15]: [Distribution documentation](https://distribution.github.io/distribution/)
+[^16]: [Docker image tag](https://docs.docker.com/reference/cli/docker/image/tag/)
+[^17]: [Deploy a registry server](https://distribution.github.io/distribution/about/deploying/)
 [^18]: [namespaces(7) - Linux manual page](https://man7.org/linux/man-pages/man7/namespaces.7.html)
 [^19]: [Golang UK Conf. 2016 - Liz Rice - What is a container, really? Let's write one in Go from scratch](https://www.youtube.com/watch?v=HPuvDm8IC-4)

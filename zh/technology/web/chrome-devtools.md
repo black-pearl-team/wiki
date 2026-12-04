@@ -47,7 +47,7 @@ dateCreated: 2020-12-20T11:34:33.734Z
 - 保存堆栈信息( Stack trace )
 	`右击 × --> Save as ...`
 - 直接Copy HTML 
- 	`右击 --> save element`
+  `在 Elements 中右击节点 → Copy → Copy element`
 
 ## 快捷键和通用技巧
 
@@ -114,10 +114,10 @@ Command 菜单可以帮助我们快速找到那些被隐藏起来的功能
 
 ### `$ 和 $$`
 
-如果项目中没有定义过`$`
+如果项目中没有定义过`$`，在 DevTools Console 里可以用下面的工具函数：
 
-- `$ == querySelector`
-- `$$ == querySelectorAll`
+- `$('div')` 查找第一个匹配的节点，相当于 `document.querySelector('div')`
+- `$$('div')` 查找所有匹配的节点并返回数组
 
 ### `$_`
 
@@ -149,7 +149,7 @@ Command 菜单可以帮助我们快速找到那些被隐藏起来的功能
 3. console.table(): 适用于数组、类数组、对象，第二个参数传想看的列
 
 4. console.dir(): 查看DOM节点所关联到的真实的js对象  
-div = $('div'): 可以创建一个DOM元素
+`$('div')` 可以查找已有的 DOM 元素；要创建元素，用 `document.createElement('div')`。
 
 5. 监测执行时间  
 `console.time()` — 开启一个计时器  
@@ -177,6 +177,9 @@ initiator列: 显示调用堆栈信息，显示哪个脚本的哪一行触发了
 Response Headers: 控制响应头的显示
 
 4. 重新发送 XHR 的请求（表头的Type是xhr类型的才会有）
+
+> `Replay XHR` 会向服务端重新发送请求。 [Network 面板说明](https://developer.chrome.com/docs/devtools/network/reference/#replay)
+
 
 5. XHR/fetch 断点
 ![xhr_breakpoints.png](/tech/web/chrome-devtools/xhr_breakpoints.png)
@@ -257,8 +260,8 @@ Style面板 --> box-shadow / text-shadow属性 --> 阴影方形符号
 **文本的颜色** 与 **开发者工具认为这段文本应该有的背景颜色** 之间的对比度
 
 - 在数字边上的 “🚫” 意味着对比度太低
-- 一个 “✅” 意味着这个颜色遵从 *Web Content Accessibility Guidelines (WCAG) 2.0*[^3] 的 AA 声明，这意味着对比值至少为 3
-- “✅ ✅” 意味着满足了 AAA 声明
+- 一个 “✅” 意味着这个颜色组合达到了 WCAG AA 的文字对比度要求，普通文字至少为 `4.5:1`，大字至少为 `3:1`。[^3]
+- “✅ ✅” 意味着满足了 AAA 的文字对比度要求，普通文字至少为 `7:1`，大字至少为 `4.5:1`。 [WCAG 增强对比度](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
 
 # Drawer
 
@@ -302,7 +305,10 @@ Drawer --> Quick Source
 Drawer --> Coverage
 ![coverage.png](/tech/web/chrome-devtools/coverage.png)
 
+> Coverage 只统计本次录制里执行过的 JavaScript 和用到的 CSS，未覆盖也可能只是这次没有走到对应页面或操作。 [Coverage 指南](https://developer.chrome.com/docs/devtools/coverage/)
 
-[^1]: [google官方开发者工具](https://developers.google.com/web/tools/chrome-devtools/)
+
+
+[^1]: [google官方开发者工具](https://developer.chrome.com/docs/devtools/)
 [^2]: [Console Importer](https://chrome.google.com/webstore/detail/console-importer/hgajpakhafplebkdljleajgbpdmplhie/related)
-[^3]: [Web Content Accessibility Guidelines (WCAG) 2.0](https://www.w3.org/TR/UNDERSTANDING-WCAG20/conformance.html)
+[^3]: [Web Content Accessibility Guidelines (WCAG) 2.2](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)

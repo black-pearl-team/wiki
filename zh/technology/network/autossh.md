@@ -20,9 +20,9 @@ dateCreated: 2020-11-30T15:00:22.007Z
 
 # 为什么不使用 SSH
 
-SSH 提供了 `-R` 和 `-L` 可以绑定某台线上节点的端口到本地任意端口，但是如果你使用过 SSH 访问远程主机就会发现，长时间无操作会导致会话的超时和连接中断，这对于单次会话场景是没有大碍的，但是作为服务化的端口绑定和反向代理就不稳定了。
+SSH 的 `-R` 在远端主机监听端口并转发到本地，`-L` 则是在本地监听并转发到远端。使用 SSH 访问远程主机时，长时间无操作可能导致会话的超时和连接中断，这对于单次会话场景是没有大碍的，但是作为服务化的端口绑定和反向代理就不稳定了。
 
-而 AutoSSH 解决了这一问题，它会使用远程回显（remote echo service）监控 SSH 会话的流量，一旦流量中止导致 SSH 会话中断，AutoSSH 会重启该会话。
+而 AutoSSH 解决了这一问题，它可以通过探测转发链路或使用可选的远程回显（remote echo service）监控 SSH 会话，一旦探测失败或 SSH 进程退出，AutoSSH 会在符合重试条件时从本地重启该会话。
 
 > Automatically restart SSH sessions and tunnels.
 
@@ -40,7 +40,7 @@ apt-get install -y autossh
 
 在某些不支持 `apt` 或 `snap` 包管理的操作系统中，推荐手动安装。
 
-前往 https://www.harding.motd.ca/autossh/ 完成下载。
+前往 [上游下载页](https://www.harding.motd.ca/autossh/) 完成下载。下面以 1.4e 为例，下载其他版本时对应替换文件名和目录名。
 
 ```bash
 gunzip -c autossh-1.4e.tgz | tar xvf -
@@ -53,19 +53,25 @@ make
 
 # 使用
 
-`autossh` 命令与 `ssh` 反向代理端口绑定参数规格一致，`-f` 表示后台执行该命令，`-C` 压缩传输数据，`-N` 禁止远程指令。而 `-M` 参数则会额外提供一个端口使得公网主机获取本地机器信息，以便于在 SSH 隧道中断时让远端主机重新建立连接。
+`autossh` 会把转发等参数交给 `ssh`，`-f` 表示后台执行该命令，`-C` 压缩传输数据，`-N` 表示不执行远程命令。`-M 0` 关闭 AutoSSH 自带的监控端口。本例让 SSH 用 `ServerAliveInterval` 和 `ServerAliveCountMax` 检测服务器无响应并退出，再由 AutoSSH 重连。
 
-```
-autossh -M [remote_port] -fCNR [port]:localhost:[port] [user_name]@[ip_address]
+```bash
+autossh -M 0 -N \
+  -o BatchMode=yes -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+  -R 127.0.0.1:REMOTE_PORT:127.0.0.1:LOCAL_PORT USER@HOST
 ```
 
 假定你已经拥有一台远端主机 `foobar.com`，使用上面的格式，我们可以把该远程主机的 3000 端口绑定到本地运行着 Minecraft 服务的 25565 端口。
 
 ```bash
-autossh -M 3001 -fCNR 3000:localhost:25565 root@foobar.com
+autossh -M 0 -N \
+  -o BatchMode=yes -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+  -R 127.0.0.1:3000:127.0.0.1:25565 tunnel@foobar.com
 ```
 
-这样所有访问到 `foobar.com:3000` 的请求都会被转发到内网本地 `localhost:25565` 的 Minecraft 服务器中，并开启远程主机 3001 端口监听隧道情况，实现了反向代理的同时保证了会话流量的稳定转发。
+这样从 `foobar.com` 本机访问 `127.0.0.1:3000` 的请求就会被转发到内网本地 `127.0.0.1:25565` 的 Minecraft 服务器中。`tunnel` 替换为已获准免交互登录的 SSH 账号。隧道连通和游戏服务是否正常需要分别检查。 [OpenSSH 手册](https://man.openbsd.org/ssh.1#R)
 
 # 守护进程
 
@@ -78,17 +84,16 @@ autossh -M 3001 -fCNR 3000:localhost:25565 root@foobar.com
 
 ## init.d
 
-这里我们以端口重定向为例，将公网的某台 VPS 反向代理到本地某个运行中的程序，并将该任务添加到 Linux 守护进程 init.d 中。
-
-`vi /etc/init/autossh.conf`
+这里我们以端口重定向为例，将某台 VPS 的端口反向代理到本地某个运行中的程序。由 Linux 的进程管理器在前台运行同一条命令。
 
 ```bash
-#!/bin/bash
-
-while true
-do
-autossh -M [remote_port] -fCNR [port]:localhost:[port] [user_name]@[ip_address]
-done
+#!/bin/sh
+exec autossh -M 0 -N \
+  -o BatchMode=yes -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+  -R 127.0.0.1:3000:127.0.0.1:25565 tunnel@foobar.com
 ```
 
-[^1]: [autossh](https://www.harding.motd.ca/autossh/)
+> 注：`/etc/init/*.conf` 是 Upstart 的任务目录。由系统管理进程时，不要在循环里把 `autossh -f` 反复放到后台。
+
+[^1]: [autossh](https://www.harding.motd.ca/autossh/README.txt)
