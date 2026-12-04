@@ -86,12 +86,12 @@ dateCreated: 2020-12-20T10:10:38.892Z
 
 - props
 	
-调用方只需指定一项值时，可以用基本类型传标题或开关。
+建议 prop 的类型为基本数据（例如，string 、 number 、boolean）：
 
 ```jsx
 	<Message text="Hello world!" modal={false} />;
 ```
-列表适合用数组，单条记录可以用对象。把渲染所需的字段交给组件，由取得数据的那一层转换服务的响应结构。以后接口字段改了，改动就留在那个转换处。
+必要时，使用复杂的数据结构，如对象或数组：
 
 ```jsx
 	<MoviesList items={['Batman Begins', 'Blade Runner']} />
@@ -125,9 +125,9 @@ prop 甚至可以是一个组件构造函数。组件可以处理其他组件的
 <img src="/tech/componentization/composable.jpeg" alt="composable.jpeg" width="40%">
 
 ## 组合的好处
-- 搜索框处理标签和输入交互。页面保存查询词，并决定何时显示结果。
-- 同一个搜索框可以在一个页面筛选本地列表，在另一个页面发起服务端查询。两个页面各自传入处理函数。
-- 结果视图从列表换成表格时，搜索框仍然接收当前查询词，并通过同一个回调报告输入。
+- 单一责任 (phone -> condition)
+- 可重用（根据不同逻辑判断挂载不同模块）
+- 灵活（某个模块随便可以用其他方案替代）
 
 ![page.jpeg](/tech/componentization/page.jpeg)
 
@@ -146,30 +146,7 @@ prop 甚至可以是一个组件构造函数。组件可以处理其他组件的
 
 ### 案例
 
-如果搜索框和结果视图都依赖查询词，让它们的共同父组件保存这个值。输入框收到当前值，再把用户输入的新字符串交回父组件。输入或点**清空**都会改同一份状态，输入框和结果视图就可以依据同一个查询词更新。测试 `SearchField` 时，只管传固定的 `value`，改变输入并检查 `onValueChange` 收到的字符串，页面的数据源可以留给另一项测试。[^3]
-
-```jsx
-import { useState } from 'react';
-
-function SearchField({ value, onValueChange }) {
-  return (
-    <label>
-      搜索
-      <input value={value} onChange={event => onValueChange(event.target.value)} />
-    </label>
-  );
-}
-
-export function SearchPanel() {
-  const [query, setQuery] = useState('');
-  return (
-    <>
-      <SearchField value={query} onValueChange={setQuery} />
-      <button type="button" onClick={() => setQuery('')}>清空</button>
-    </>
-  );
-}
-```
+- 受控组件 | React[^3]
 
 ## 复用第三方库
 
@@ -181,7 +158,7 @@ export function SearchPanel() {
 ### 确定第三方库是否值得使用的检查清单
 
 - 文档：检查库是否具备有意义的 `README.md` 文件和详细的文档
-- 测试应覆盖你实际依赖的行为。例如虚拟列表复用行时，键盘焦点是否还留在对应条目上。覆盖率数字只告诉你有多少代码被触及。
+- 测试过的：可信赖库的一个显著特征就是有高的测试覆盖率
 - 维护：看看库作者创建新特性、修改bug及日常维护的频率  
 
 # 富有意义
@@ -190,7 +167,7 @@ export function SearchPanel() {
 	
 代码可读性的重要性：
 
-接手组件的人通常先看名字、props 和调用方式。`SearchField` 比 `Content` 更容易说明组件的职责，`onValueChange` 则说明调用方能监听什么变化。
+开发人员大部分时间都在阅读和理解代码，而不是实际编写代码。我们花75％的时间理解代码，花20％的时间修改现有代码，只有5％编写新的代码。  
 emm......  
 
 ## 组件命名
@@ -240,10 +217,13 @@ emm......
 究极解决方案：编写可靠的组件 ✔️ 
 
 # Last but not least, you may need... 
-较大的面板只有打开时才会用到，可以用动态 `import()` 和 React 的 `lazy` 把代码延到首次渲染时加载。用 `Suspense` 提供等待界面。组件库的导入插件解决构建时选入哪些导出模块的问题。 [React lazy](https://react.dev/reference/react/lazy)
+- 组件按需加载（babel-plugin-import）
+
+> 注：`babel-plugin-import` 在构建时改写组件库的导入路径。组件在运行时首次渲染时再加载，可以用 [React `lazy`](https://zh-hans.react.dev/reference/react/lazy)。
+
 
 
 [^1]: [7 Architectural Attributes of a Reliable React Component
 ](https://dmitripavlutin.com/7-architectural-attributes-of-a-reliable-react-component/)
 [^2]: [Single responsibility principle | Wikipedia](https://en.wikipedia.org/wiki/Single_responsibility_principle)
-[^3]: [Sharing State Between Components | React](https://react.dev/learn/sharing-state-between-components#controlled-and-uncontrolled-components)
+[^3]: [受控组件 | React](https://zh-hans.react.dev/learn/sharing-state-between-components#controlled-and-uncontrolled-components)

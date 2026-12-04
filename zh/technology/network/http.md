@@ -10,70 +10,166 @@ dateCreated: 2020-11-30T15:34:57.219Z
 
 [English](/technology/network/http.md) · **中文**
 
-浏览器打开 `https://example.net/` 时，客户端和服务器需要达成两项约定。第一项是怎样收发 HTTP 报文，例如用 HTTP/1.1 或 HTTP/2。第二项是建立 TLS，验证服务端身份并保护传输。下面先从同一条连接上的两个请求讲起，再说明 TLS 握手和后续的数据保护。
-
 # HTTP1.0 和 HTTP1.1 的主要区别
 
 ## 长连接
-
-HTTP/1.1 默认复用连接，除非一端声明要关闭。浏览器拿到 HTML 后，可以沿用同一条 TCP 连接请求其他资源，省去再次建立 TCP 连接的成本。HTTP/1.0 通常在每次应答后关闭连接，有些实现另用了 keep-alive 扩展。HTTP/1.1 还能用流水线（pipelining）提前发出后续请求。服务器仍须按请求顺序发送应答。[RFC 9112 连接管理](https://www.rfc-editor.org/rfc/rfc9112.html#section-9)
+HTTP1.1 支持长连接（PersistentConnection）和请求的流水线（Pipelining）处理，在一个 TCP 连接上可以传送多个 HTTP 请求和响应，减少了建立和关闭连接的消耗和延迟。HTTP1.1 默认使用持久连接，无需额外发送 `Connection: keep-alive`，一定程度上弥补了 HTTP1.0 默认每次请求都要创建连接的缺点。
+参考链接：[HTTP1.0、HTTP1.1 和 HTTP2.0 的区别](https://juejin.cn/post/6844903489596833800)
 
 ## HTTP1.1 如何解决 HTTP 的队头阻塞（head-of-line blocking）问题？
+【HTTP队头阻塞问题】HTTP 传输是基于请求-应答的模式进行的，HTTP/1.1 的流水线允许连续发送多个请求，但响应必须按请求的顺序发送，一旦队首的请求处理太慢，就会阻塞后面的响应。 [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html#name-pipelining)
+  1. **并发连接**
+  对于【一个域名允许分配多个长连接】，那么相当于增加了任务队列，不至于一个队伍的任务阻塞其它所有任务。RFC 2616 曾建议单用户客户端对同一服务器或代理最多保持 2 个连接；后来浏览器实现的限制可以更高，例如 Chrome 的 HTTP/1.x 连接池常用 6 个。
+  > 但这并没有真正从 HTTP 本身的层面解决问题，只是增加了 TCP 连接，分摊风险而已。而且这么做也有弊端，多条 TCP 连接会竞争有限的带宽，让真正优先级高的请求不能优先处理。
+  2. **域名分片**
+  一个域名不是可以并发 6 个长连接吗？那我就多分几个域名。比如 `google.com` 域名下可以分出非常多的二级域名，而它们都指向同样的一台服务器，能够并发的长连接数更多了，事实上也更好地解决了队头阻塞的问题。
 
-假设同一条连接上有两个流水线请求。即使第二个应答已准备好，也得等还在查询的第一个应答先发。这就是 HTTP 层的队头阻塞。多开 TCP 连接相当于把请求分到不同的队列，早期站点也曾用多个子域名绕开浏览器按域设置的连接数限制。多条连接能分摊等待，也会多做几次握手、共同争用带宽。[RFC 9112 流水线](https://www.rfc-editor.org/rfc/rfc9112.html#section-9.3.2) · [原文参考](https://juejin.cn/post/6844903489596833800)
+---
 
 # HTTP2.0 相对于 HTTP1.x 的改进（性能方面）
+2.0 主要在性能方面，HTTPS 在安全方面已经做的非常好了
 
 ## 一、头部压缩
 
-HTTP/1.1 可以用 `Content-Encoding` 表示对报文内容所用的编码，头字段以文本发送。HTTP/2 用 HPACK 压缩字段块。编码器可以引用固定表中的条目，也可以引用此前同向字段块更新过的动态表。反复出现的字段因此能少发一些字节，代价是双方需要维护这条连接上的表状态。整数有自己的前缀编码，字面字符串才可选 Huffman 编码。HTTP/1.1 起始行中的方法和状态码等信息在 HTTP/2 中由 `:method`、`:status` 等伪头字段传递。[RFC 7541 HPACK](https://www.rfc-editor.org/rfc/rfc7541.html#section-2) · [RFC 9113 伪头字段](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.3)
+在 HTTP/1.1 及之前的时代，请求体一般会有相应的压缩编码过程，通过 `Content-Encoding` 头部字段来指定。那头部字段本身的压缩呢？
+HTTP1.x 的 header 带有大量信息，而且每次都要重复发送（当请求字段非常复杂的时候，尤其对于 GET 请求，请求报文几乎全是请求头），HTTP/2 针对头部字段，也采用了对应的压缩算法—— **HPACK**，对请求头进行压缩。
 
-<img src="/technology/network/http/compressheader.png" alt="HPACK 固定表的部分条目，例如索引 2 表示 GET" width="70%">
+HPACK 算法是专门为 HTTP/2 服务的，它主要的亮点有两个：
+- 首先是用静态索引表和每个方向各自维护的动态索引表，其中动态索引表可以存入之后会重用的字段。对于可用索引表示的字段，只需要把索引(比如1，2，3，...)传给对方即可，对方拿到索引查表就行了。这种传索引的方式，可以说让请求头字段得到极大程度的精简和复用。
+<img src="/technology/network/http/compressheader.png" alt="compressheader.png" width="70%">
+
+    > 小贴士
+    HTTP/2 当中废除了起始行的概念，将起始行中的请求方法、URI、状态码转换成了头字段，不过这些字段都有一个":"前缀，用来和其它请求头区分开。
+- 其次是字符串可以用固定的哈夫曼表编码，整数则使用前缀整数编码。 [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541.html#section-5)
 
 ## 二、多路复用
+上面提到 HTTP1.1 优化队头阻塞问题的解决方式，知道这并没有从 HTTP 应用层层面解决，而是借助 TCP 传输层的能力。那么 HTTP2.0 便从 HTTP 协议本身解决了不同请求必须按顺序响应的问题。同一条 TCP 连接丢包时，后续字节仍须等待重传，可能一起拖慢多个流。
 
-HTTP/2 将报文拆成二进制帧。`HEADERS` 开始一个字段块，必要时用 `CONTINUATION` 续传。`DATA` 帧携带报文内容。一个请求和相应应答使用同一个流标识符。不同流的帧可以在 TCP 字节流中交错传输，接收端凭流标识符把帧交给对应的流，再按该流的规则组装报文。一个字段块尚未传完时，后续的 `CONTINUATION` 帧需要连续发送。
+**新的二进制格式（Binary Format）【二进制分帧】**
 
-回到前面的两个请求，第二个应答现在可以趁第一个应答仍在查询时先发出自己的帧。如果 TCP 丢了一个段，后续字节仍可能等重传，连带延迟同一连接上的多个流。多路复用改变的是 HTTP 应答之间的顺序约束，底层 TCP 继续按字节排序交付。[RFC 9113 分帧与流](https://www.rfc-editor.org/rfc/rfc9113.html#section-4)
+  HTTP1.x 协议里的起始行和头部字段采用**文本形式**。消息体仍可携带文本、图片、视频等任意数据。
+
+  HTTP/2 把报文组织为带有类型和长度的二进制帧，方便机器识别帧边界。二进制是报文格式，是否加密由传输时是否使用 TLS 决定。
+
+  原来 `Headers + Body` 的报文格式如今被拆分成了一个个二进制的**帧**，用 `HEADERS` 帧存放头部字段块（较长时可以接 `CONTINUATION`），`DATA` 帧存放消息体数据。分帧之后，不同流的帧可以交错发送，各个响应不用按请求的次序排队。
+
+通信双方都可以给对方发送二进制帧，这种 **二进制帧的双向传输的序列**，也叫做 **流 (Stream)** 。HTTP/2 用流来在一个 TCP 连接上来进行多个数据帧的通信，这就是【多路复用】的概念。
+
+> **既然是乱序收发，那最后如何来处理这些乱序的数据帧呢？**
+首先要声明的是，这里所谓的乱序，指的是不同 ID 的 Stream 可以交错，但同一个 Stream ID 的帧按顺序传输。二进制帧到达后对方会将 Stream ID 相同的二进制帧组装成完整的请求报文和响应报文。
 
 ## 三、设置请求优先级
+HTTP/2 中传输的帧结构如下图所示:
+<img src="/technology/network/http/binarystream.png" alt="binarystream.png" width="65%">
+每个帧分为**帧头**和**帧体**。先是三个字节的帧长度，这个长度表示的是帧体的长度。
 
-HTTP/2 的帧头有 9 个字节。前三个是帧的负载长度，接下来各有一个字节分别表示帧类型和标志位，最后四个字节由一个保留位和 31 位流标识符组成。流编号 0 留给连接级用途。发起方在同一连接内按指定奇偶性递增编号，客户端新开的请求流用奇数。[RFC 9113 帧格式](https://www.rfc-editor.org/rfc/rfc9113.html#section-4.1) · [RFC 9113 流标识符](https://www.rfc-editor.org/rfc/rfc9113.html#section-5.1.1)
+然后是**帧类型**，大概可以分为数据帧和控制帧两种。
+数据帧用来存放 HTTP 报文，控制帧用来管理流的传输。早期 RFC 7540 定义了 `PRIORITY` 帧，RFC 9113 已弃用这套优先级机制。
 
-<img src="/technology/network/http/binarystream.png" alt="HTTP/2 帧头中一个保留位加 31 位流标识符占四字节" width="65%">
+接下来的一个字节是**帧标志**，里面一共有 8 个标志位，常用的有 `END_HEADERS` 表示头数据结束，`END_STREAM` 表示单方向数据发送结束。
 
-客户端发出 `HEADERS` 打开请求流。任一端可以在自己最后一个报文帧中设置 `END_STREAM` 标志，结束这个方向的发送，另一端仍可继续发送应答或剩余的数据。`END_HEADERS` 标志用来结束字段块。下图展示客户端先结束发送的流程。[RFC 9113 流状态](https://www.rfc-editor.org/rfc/rfc9113.html#section-5.1)
+后 4 个字节中有 1 个保留位和 31 位 `Stream ID`，也就是**流标识符**，有了它，接收方就能从交错的二进制帧中选择出 ID 相同的帧，按顺序组装成请求/响应报文。
 
-<img src="/technology/network/http/request&amp;response.png" alt="客户端打开请求流，两端依次结束单向发送后关闭流" width="50%">
+以一个普通的请求-响应过程为例来说明：
+<img src="/technology/network/http/request&amp;response.png" alt="request&amp;response.png" width="50%">
+最开始两者都是空闲状态，当客户端发送 Headers 帧后，开始分配 `Stream ID`, 此时客户端的流打开，服务端接收之后服务端的流也打开，两端的流都打开之后，就可以互相传递数据帧和控制帧了。
 
-客户端可表达调度偏好，例如希望样式表先于大图传输，收到提示的一方自行决定怎样调度。HTTP/2 早期用依赖树和 `PRIORITY` 帧表达优先级，这套机制已废弃。RFC 9218 定义了 `Priority` 字段和优先级更新。[RFC 9113 优先级](https://www.rfc-editor.org/rfc/rfc9113.html#section-5.3) · [RFC 9218](https://www.rfc-editor.org/rfc/rfc9218.html)
+当客户端要关闭发送端时，向服务端发送带 `END_STREAM` 标志的帧，进入半关闭状态，这个时候客户端只能接收数据，而不能发送数据。
+
+服务端收到这个带 `END_STREAM` 标志的帧后也进入半关闭状态，不过此时服务端的情况是只能发送数据，而不能接收数据。随后服务端也向客户端发送带 `END_STREAM` 标志的帧，表示数据发送完毕，双方进入关闭状态。
+
+如果下次要开启新的流，流 ID 需要递增，直到上限为止，到达上限后开一个新的 TCP 连接重头开始计数。由于流 ID 字段长度为 4 个字节，最高位又被保留，因此实际流 ID 的范围是 1 到 2³¹−1，大约 21 亿个。ID 0 用于连接级帧。
+
+流传输的特性:
+  - 并发性。一个 HTTP/2 连接上可以交错发送多个流的帧，这一点和 HTTP/1 不同。这也是实现多路复用的基础。
+  - 自增性。流 ID 是不可重用的，而是会按顺序递增，达到上限之后又新开 TCP 连接从头开始。
+  - 双向性。流可以双向传数据。客户端可以发起请求；协议支持的服务器推送在客户端允许时可以创建推送流。
+  - 可设置优先级。早期 HTTP/2 用流依赖和权重表示优先级，现行规范推荐使用 [HTTP 优先级信令](https://www.rfc-editor.org/rfc/rfc9218.html)，服务端可据此安排发送顺序。 [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113.html#section-5.3)
+
 
 ## 四、服务器推送（Server Push）
+在 HTTP/2 当中，服务器已经不再是完全被动地接收请求，响应请求，它也能新建 stream 来给客户端发送消息，当 TCP 连接建立之后，比如浏览器请求一个 HTML 文件，服务器就可以在返回 HTML 的基础上，将 HTML 中引用到的其他资源文件一起返回给客户端，减少客户端的等待。
 
-HTTP/2 定义了 `PUSH_PROMISE`，服务器可据此预告某个请求的关联资源。例如服务器发回 HTML 时，如果客户端允许，就能在另一条推送流中提供 HTML 引用的样式表。Chrome 从 106 起默认关闭了 HTTP/2 推送。能否使用这项功能还要看客户端支持情况。[RFC 9113 服务器推送](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.4) · [Chrome 下线说明](https://developer.chrome.com/blog/removing-push)
+> 注：这是 HTTP/2 的协议能力，客户端可以拒绝推送。Chrome 从 106 起停用了 HTTP/2 Server Push。 [Chrome 的说明](https://developer.chrome.com/blog/removing-push/)
+
+
+---
 
 # HTTPS
 
-访问 `https` URL 时，TLS 用来验证服务器身份，并保护 HTTP 数据的机密性和完整性。也可以按需验证客户端。客户端和服务器能协商在 TLS 内使用 HTTP/1.1 或 HTTP/2，所以两种 HTTP 版本都可以服务 `https` URL。下面以新建一条使用证书验证服务端的 TLS 1.3 连接为例。[RFC 8446 TLS 1.3 概览](https://www.rfc-editor.org/rfc/rfc8446.html#section-2) · [RFC 9113 通过 HTTPS 使用 HTTP/2](https://www.rfc-editor.org/rfc/rfc9113.html#section-3.2)
+HTTPS 并非是应用层的一种新协议。它是在 TLS 提供的安全连接上运行 HTTP。
+
+SSL 即 **安全套接层（Secure Sockets Layer）**，在 OSI 七层模型中处于会话层(第 5 层)。
+SSL 是早期的协议，后续标准称为 **TLS（传输层安全，Transport Layer Security）**。TLS 1.3 是较新的标准，部署中也仍有 TLS 1.2。
+
+HTTPS协议，它比HTTP协议相比多了以下优势：
+- 身份认证：客户端可以校验服务器身份，服务端也可以要求客户端提供证书
+- 数据隐私性：内容经过对称加密，双方从握手得到的密钥材料派生用于传输的密钥
+- 数据完整性：内容传输经过完整性校验
+
+**所谓HTTPS，其实就是身披 TLS 协议这层外壳的 HTTP。**
+在采用 TLS 后，HTTP 就拥有了 HTTPS 的加密、身份认证和完整性保护这些功能。
+
+<img src="/technology/network/http/https.png" alt="https.png" width="50%">
+
+TLS/SSL 的功能实现主要依赖于三类基本算法：
+- 非对称加密：实现身份认证和密钥协商
+- 对称加密：采用协商的密钥对数据加密
+- 散列函数：用于握手的摘要、密钥派生等。TLS 1.3 的记录用认证加密同时保护机密性和完整性
 
 ## 解决内容可能被窃听的问题——加密
+在采用证书认证的 TLS 1.3 握手中，双方通常通过临时的 (EC)DHE 共享秘密派生密钥，再用对称加密保护应用数据。 [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446.html#section-2)
 
-进行使用临时 Diffie–Hellman 的完整握手时，客户端和服务器交换公开的密钥份额，各自在本地算出共享秘密。TLS 根据共享秘密和握手记录派生传输密钥。握手结束后，双方用高效的对称认证加密保护应用数据。服务器证书中的公钥用于证明服务器身份。[RFC 8446 密钥协商](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.2.8) · [RFC 8446 密钥派生](https://www.rfc-editor.org/rfc/rfc8446.html#section-7.1)
+早期 TLS 中使用 RSA 密钥传输时，具体做法是：
+客户端使用服务端的公钥加密预主密钥，然后服务端用自己的私钥解密，双方据此派生对称密钥进行通信。TLS 1.3 已移除这种 RSA 密钥传输方式。
 
 ## 解决报文可能遭篡改问题——数字签名
+网络传输过程中需要经过很多中间节点，虽然数据无法被解密，但可能被篡改，那如何校验数据的完整性呢？握手可用数字签名验证身份和握手数据，传输时由 TLS 的记录保护来校验应用数据。
 
-握手时，服务器通过 `CertificateVerify` 对握手记录签名。客户端用服务器证书上的公钥验证签名，确认对方持有对应的私钥，并签署了这一次握手。开始传输应用数据后，每条 TLS 记录由认证加密保护。接收端会拒绝未通过认证校验的记录。[RFC 8446 CertificateVerify](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.4.3) · [RFC 8446 记录保护](https://www.rfc-editor.org/rfc/rfc8446.html#section-5.2)
+数字签名有两种功效：
+- 能确定消息确实是由发送方签名并发出来的，因为别人假冒不了发送方的签名。
+- 数字签名能确定消息的完整性,证明数据是否未被篡改过。
+
+    **数字签名如何生成：**
+    <img src="/technology/network/http/generatesignature.png" alt="generatesignature.png" width="85%">
+
+    发送方：在常见的签名流程中先 **用 Hash 函数生成消息摘要**，再 **用发送者的私钥按签名算法生成数字签名**，与原文一起传送给接收者。
+
+    **校验数字签名流程：**
+    <img src="/technology/network/http/checksignature.png" alt="checksignature.png" width="85%">
+
+    接收方：用收到的原文、数字签名和发送者的公钥按签名算法验证。验证通过，说明签名和收到的数据对应；验证失败时，不能信任这次签名或数据。
 
 ## 解决通信方身份可能被伪装的问题——数字证书
 
-证书颁发机构（CA）签发证书，把公钥和一个或多个服务名绑定。访问 `example.net` 时，客户端校验从服务器证书到本地信任锚的证书链，同时检查有效期，并核对证书的主题备用名称是否匹配目标主机名。另一域名的证书即使签名有效也会匹配失败。通过这些检查，再结合服务器对握手记录的签名，客户端才能确认对方是该名称对应的服务器。[RFC 9525 服务身份](https://www.rfc-editor.org/rfc/rfc9525.html#section-6) · [RFC 5280 证书路径校验](https://www.rfc-editor.org/rfc/rfc5280.html#section-6)
+证书颁发机构（Certificate Authority，简称CA）
+数字证书认证机构处于客户端与服务器双方都可信赖的第三方机构的立场上。
 
-旧版流程图画的是早期 TLS 的 RSA 密钥传输，客户端用服务器的 RSA 公钥加密预主秘密。阅读 TLS 1.3 的证书握手时，可按本节上述步骤理解。[旧版流程图](/technology/network/http/httpsflow.png) · [原文参考](https://github.com/ljianshu/Blog/issues/50) · [RFC 5246 RSA 密钥交换](https://www.rfc-editor.org/rfc/rfc5246.html#section-7.4.7.1)
+数字证书认证机构的业务流程：
+- 服务器的运营人员向第三方机构 CA 提交公钥、组织信息、个人信息(域名)等信息并申请认证；
+- CA通过线上、线下等多种手段验证申请者提供信息的真实性。域名验证型证书验证的是域名控制权，组织等信息是否需要核验取决于所申请的证书类型；
+- 如信息审核通过，CA 会向申请者签发认证文件 - **证书**。
+证书包含以下信息：**申请者公钥**、申请者的组织信息和个人信息、**签发机构 CA 的信息**、有效时间、证书序列号等信息的明文，同时包含一个**签名**。
+其中签名的产生算法：CA 根据证书所声明的签名算法，用自己的私钥签发证书；
+- 客户端 Client 向服务器 Server 发出请求时，Server 返回证书文件；
+- 客户端 Client 根据证书链，用签发方的公钥按签名算法校验证书的签名。签名验证还要结合完整的信任链及后面的域名、有效时间等条件，才能确认服务器公钥是否可信。
+（信任根由浏览器或系统的信任库提供。）
+- 客户端还会验证证书相关的域名信息、有效时间等信息; 客户端会内置信任CA的证书信息(包含公钥)，如果CA不被信任，则找不到对应 CA的证书，证书也会被判定非法。
+<img src="/technology/network/http/certificateauthority.png" alt="certificateauthority.png" width="75%">
+
+
+参考链接：[深入理解HTTPS工作原理](https://github.com/ljianshu/Blog/issues/50)
+
+最后：
+
+![httpsflow.png](/technology/network/http/httpsflow.png)
+
+> 注：上图是历史上的 RSA 密钥传输示例；TLS 1.3 的证书握手以 [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446.html#section-2) 为准。
+
+
 
 # 总结
+- HTTPS 是对 HTTP 的安全方面优化
+- HTTP2.0 是对 HTTP 的性能方面优化
 
-| 想确认的问题 | 从哪里看 |
-| --- | --- |
-| 请求是否共用连接？ | HTTP/1.1 可复用长连接。HTTP/2 可在同一条连接上并行处理多个请求和应答。 |
-| 为什么某个应答还在等？ | HTTP/1.1 流水线可能在等前面的应答。HTTP/2 仍可能因 TCP 丢包而同时延迟多个流。 |
-| 传输有没有保护，响应来自哪个服务器？ | 先看 `https` 连接的 TLS 和客户端验证的服务身份。再看协商出的 HTTP 版本，理解报文如何传递。 |
+<img src="/technology/network/http/summary.png" alt="summary.png" width="65%">

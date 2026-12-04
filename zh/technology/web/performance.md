@@ -18,14 +18,12 @@ dateCreated: 2020-11-30T15:05:19.322Z
 
 不再用到的内存，没有及时释放，就叫做 **内存泄漏（memory leak）**。
 
-例如一个可以反复打开和关闭的面板。关闭后它离开了 DOM 树，但注册在 `document` 上的监听函数还在，回调的闭包仍引用旧面板。每次关闭都留下一个这样的对象，内存就会持续积累。拆除面板时解除监听可以切断这条引用链。其他强引用也消失后，旧面板才具备回收条件。 [Chrome DevTools 内存排查](https://developer.chrome.com/docs/devtools/memory-problems/)
-
 
 ## 内存管理
 
-数据由需要它的对象持有。持有方结束工作时，清理它拥有的引用，如取消定时器、解除监听或移出缓存。给字段赋 `null` 可以释放其中一条引用。
-1. **用 const 和 let 表达作用范围**
-    块级作用域决定哪里能访问这个绑定。仍存活的闭包或集合可以继续持有它的值。回收取决于可达性和引擎的调度。
+优化内存占用的最佳手段就是保证在执行代码时只保存必要的数据。如果数据不再必要，那么把它设置为 null，从而释放其引用。
+1. **通过 const 和 let 限制作用域**
+    因为 const 和 let 都以块(而非函数)为作用域，所以可以把数据限制在需要它的块里。对象在没有从根可达的引用时才有资格被回收；离开块不会保证立刻回收。
 2. **隐藏类 和 删除操作**
     运行期间，V8 会将创建的对象与隐藏类关联起来，以跟踪它们的属性特征。能够共享相同隐藏类的对象性能会更好，V8 会针对这种情况进行优化，但不一定总能够做到。
 ```js
@@ -35,13 +33,14 @@ function Article() {
 let a1 = new Article();
 let a2 = new Article();
 ```
-V8 会在后台配置，让这两个类实例共享相同的隐藏类，因为这两个实例共享同一个构造函数和原型。假设之后又添加了下面这行代码:
+V8 可以让这两个类实例共享相同的隐藏类，因为它们以相同顺序初始化了相同的属性。假设之后又添加了下面这行代码:
 ```js
 a2.author = 'Jake';
 ```
-此时第二个实例的对象布局发生了变化。经过相同属性转换的实例仍然可以共享布局信息。对于字段固定的类型，可以用一致的顺序初始化字段，再通过测量判断布局变化是否影响所关心的操作。 [V8 隐藏类说明](https://v8.dev/docs/hidden-classes)
+此时两个 Article 实例就会对应两个不同的隐藏类。根据这种操作的频率和隐藏类的大小，这有可能对性能产生明显影响。
+当然，解决方案就是避免 JavaScript 的“先创建再补充”(ready-fire-aim)式的动态属性赋值，并在构造函数中一次性声明所有属性。
 
-删除属性也会改变原先的布局。
+不过要记住，使用 delete 关键字也可能改变对象的隐藏类。
 ```js
 function Article() {
 		this.title = 'Inauguration Ceremony Features Kazoo Band';
@@ -52,7 +51,7 @@ let a2 = new Article();
 
 delete a1.author;
 ```
-删除属性和给属性赋 `null` 会让调用方观察到不同的结果。删除后属性不存在，赋 `null` 后属性仍在，只是旧值的引用被替换。按其他代码是否需要判断属性存在来选做法。
+在代码结束后，即使两个实例使用了同一个构造函数，它们也可能不再共享一个隐藏类。如果只想释放不再需要的属性值、也允许属性继续存在，可以**把不想要的属性设置为 null**，这样就断开了这处引用。
 
 ## 内存泄漏细节
 
@@ -71,29 +70,44 @@ delete a1.author;
 
 ## 新生代
 
-V8 的复制式 Scavenger 展示了年轻对象回收的一种权衡。可以用 Cheney 的半空间模型理解复制过程。
+新生代中的对象主要通过 Scavenge 算法进行垃圾回收。
+在 Scavenge 的具体实现中，主要采用了 Cheney 算法。
 
 > Cheney 算法是一种采用**复制**的方式实现的垃圾回收算法。
 > 它将堆内存一分为二，每一部分空间称为 semispace。在这两个 semispace 空间中，只有一个处于使用中，另一个处于闲置中。
 > 处于使用中的 semispace 空间称为 From 空间，处于闲置状态的空间称为 To 空间。当我们分配对象时，先是在 From 空间中进行分配。当开始进行垃圾回收时，会检查 From 空间中的存活对象，这些存活对象将被复制到 To 空间中，而非存活对象占用的空间将被释放。完成复制后， From 空间和 To 空间的角色发生对换。
 
-两个半空间属于参与复制的那片内存。为复制预留空间，让这一步主要处理存活的对象。短命对象很多时，真正要搬移的数据较少。运行时可以按自己的配置选择回收器和调度。 [V8 Orinoco 说明](https://v8.dev/blog/trash-talk)
+Scavenge 的缺点是这两个半空间一次只用其中一个分配新对象，但 Scavenge 由于只复制存活的对象，并且对于生命周期短的场景存活对象只占少部分，所以它在时间效率上表现优异。Scavenge 是典型的 **牺牲空间换取时间** 的算法，无法大规模地应用到所有的垃圾回收中，但非常适合应用在新生代中。
 
 > 对象是如何释放的呢？
 有个叫**可达性分析算法**的概念，即通过一系列的称为 “GC ROOT” 的对象作为起始点。从这些节点开始向下搜索。
-搜索走过的路径称为**引用链**。当一个对象到GC ROOT没有任何引用链时，则证明此对象是不可用的。
-一旦从根到某个对象的引用链都断开，它便具备回收条件，实际什么时候回收由引擎调度。全局对象和正在运行的代码持有的引用都可能属于根。上面的面板仍可经由根上的监听回调到达，解除监听后才切断这条路径。
+搜索走过的路径称为**引用链**。当从 GC ROOT 没有引用链能到达一个对象时，它就是不可达的。
+当然在虚拟机判断要被释放的对象里面，即使在可达性分析算法中不可达的对象，也并非是立即释放的。可以进行回收与引擎实际什么时候回收，是两个时间点。
 
 - 晋升
 
 对象从新生代中移动到老生代中的过程称为晋升。
-V8 收集年轻对象时，可以把存活对象复制到新生代中的另一块空间，也可以将其晋升。对象存活时间和空间压力会影响这个选择。应用可以通过真实的持有关系解释对象寿命。 [V8 并行 Scavenger 说明](https://v8.dev/blog/orinoco-parallel-scavenger)
+From 空间中的存活对象在复制到 To 空间之前需要进行检查，在一定条件下，需要将存活周期长的对象移动到老生代中，也就是完成对象的晋升。
+
+晋升条件主要有两个：
+
+1. 对象是否经历过一次 Scavenge 回收，是的话，则移动到老生代
+2. To 空间已经使用超过 25%，To 空间对象移动到老生代
+
+设置 25% 这个限制值的原因是当这次 Scavenge 回收完成后，这个 To 空间将变成 From 空间，接下来的内存分配将在这个空间中进行，如果占比过高，会影响后续的内存分配。
+
+> 这里的晋升条件和 25% 阈值是早期实现的读书记录。具体条件取决于 V8 的版本与回收器。 [V8 的垃圾回收说明](https://v8.dev/blog/trash-talk)
+
 
 ## 老生代
 
 > **标记清理（mark-and-sweep）**
 
-先从根出发，沿引用标记仍存活的对象。追踪完成后，清理阶段可以回收未被标记的对象占用的空间。有些收集器还会搬移存活对象以整理空间，并协调标记与仍在运行的代码的工作。函数返回以后，闭包仍可能使原来的对象可达。 [V8 主垃圾回收](https://v8.dev/blog/trash-talk)
+当一个对象仍然能从 GC ROOT 通过一串引用访问到，引擎便会在标记阶段把它当作存活对象。比如函数内的变量也可能通过闭包被外部保留。
+
+给对象加标记的方式有很多种（这里的判断依据是能否从根访问到它）。
+
+**垃圾回收程序** 从根出发沿引用检查并标记可达对象。标记结束后，它可以清理没有被标记的对象并回收内存。
 
 现代垃圾回收程序会基于对JavaScript运行时环境的探测来决定何时运行。
 探测机制因引擎而异，但基本上都是根据**已分配对象的大小和数量**来判断的。
@@ -103,36 +117,47 @@ V8 收集年轻对象时，可以把存活对象复制到新生代中的另一�
 
 另一个没那么常使用的方法，语言引擎有一张"引用表"，保存了内存里面所有的资源（通常是各种值）的引用次数。如果一个值的引用次数是 `0`，就表示这个值不再用到了，因此可以将这块内存释放。
 
-两个从根不可达的对象仍可能互相引用。单纯的计数方法会保留这种环，按根追踪的收集器则可以回收它们。
+如果一个值不再需要了，引用数却不为 `0`，垃圾回收机制无法释放这块内存，从而导致内存泄漏。
 
 
 # 内存泄漏的识别方法
 
-排查面板时，先让页面完成初始加载，取一份基线快照。重复同样的开关操作，再在相同的关闭阶段取快照。回收后基线持续上升是调查线索。在堆快照的 **Retainers** 中沿引用找到谁还持有旧面板，移除该引用后，再重复相同操作确认旧面板是否停止累积。 [Chrome DevTools 内存排查](https://developer.chrome.com/docs/devtools/memory-problems/)
+- 经验法则：
+如果连续多次做相同操作，并在每次有效回收后看到占用越来越大，值得检查是否有内存泄漏。应比较同样状态下的快照，看不该留下的对象由哪条引用链保留。
 
-在 Node 里，用 `process.memoryUsage()` 对比同一工作负载下的不同字段。`heapUsed` 表示 JavaScript 堆用量。`arrayBuffers` 包含 Buffer 使用的数组缓冲区，并计入 `external`。`rss` 是驻留在内存中的进程用量。哪个指标增长决定先查哪一类内存。 [Node.js `process.memoryUsage`](https://nodejs.org/api/process.html#processmemoryusage)
+- 浏览器：
+Chrome Devtool -> Performance -> 勾选 Memory -> 录制、操作、Stop -> 查看显示
+
+- 命令行：
+`process.memoryUsage()` Node 提供的方法
 `heapUsed`
 ```js
-const { rss, heapUsed, external, arrayBuffers } = process.memoryUsage();
-console.table({ rss, heapUsed, external, arrayBuffers });
+console.log(process.memoryUsage());
+// { rss: 27709440,
+//  heapTotal: 5685248,
+//  heapUsed: 3449392,  <- V8 堆内已使用的内存
+//  external: 8772 }
 ```
+
+> `heapUsed` 只看 V8 堆，诊断进程常驻内存和堆外分配也要看 `rss`、`external`、`arrayBuffers` 等指标。 [Node.js 文档](https://nodejs.org/api/process.html#processmemoryusage)
+
 
 
 # ES6 解决方案
 
 最好能有一种方法，在新建引用的时候就声明，哪些引用必须手动清除，哪些引用可以忽略不计，当其他引用消失以后，垃圾回收机制就可以释放内存。这样就能大大减轻程序员的负担，你只要清除主要引用就可以了。
 
-ES6 增加了 `WeakSet` 和 `WeakMap`，让集合或映射可以保存数据而不延长成员或键的寿命。普通 `Map` 会持有键和值。`WeakMap` 则在键仍可达时保存对应的值，持有键的代码仍可查到条目。 [ECMAScript 键值集合](https://tc39.es/ecma262/multipage/keyed-collections.html#sec-weakmap-objects)
+ES6 考虑到了这一点，推出了两种新的数据结构：WeakSet 和 WeakMap。WeakSet 弱持有成员，WeakMap 弱持有键，所以名字里面才会有一个"Weak"，表示这是弱引用。
 
 ## WeakMap[^1]
 
 与 Map 的区别：
-- 键可以是对象。在支持 Symbol 键的运行时，也可以使用未注册的 Symbol。下面的 ES6 例子用对象演示。
+- WeakMap 可以用对象或非注册的 Symbol 作为键名，`null`、`Symbol.for()` 产生的符号及其它原始值不能用作键。 [ECMAScript](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-canbeheldweakly)
 - WeakMap的键名所指向的对象，不计入垃圾回收机制。
 
 语法上的区别：
 - WeakMap 没有遍历操作（即没有 `keys()`、`values()` 和 `entries()` 方法），也没有 `size` 属性。
-- 示例使用 `get()`、`set()`、`has()`、`delete()`。持有映射的代码若需要清空关联，可以换用一个新的 WeakMap。 [WeakMap API](https://tc39.es/ecma262/multipage/keyed-collections.html#sec-properties-of-the-weakmap-prototype-object)
+- WeakMap 无法清空，即不支持 `clear` 方法。因此，WeakMap 只有四个方法可用：`get()`、`set()`、`has()`、`delete()`。
 
 > 例子：
 >有时我们想在某个对象上面存放一些数据，但是这会形成对于这个对象的引用。
@@ -147,23 +172,21 @@ ES6 增加了 `WeakSet` 和 `WeakMap`，让集合或映射可以保存数据而�
 > 上面代码中，e1 和 e2 是两个对象，我们通过 arr 数组对这两个对象添加一些文字说明。 这就形成了 arr 对 e1 和 e2 的引用。
 > 一旦不再需要这两个对象，我们就必须手动删除这个引用，否则垃圾回收机制就不会释放e1和e2占用的内存。（手动删除引用：`arr[0] = null; arr[1] = null;`）
 
-把这些说明存在 WeakMap 里，键就由表以外的持有关系决定寿命。键失去可达性后，它和对应的条目一起具备回收条件。
+WeakMap 就是为了解决这个问题而诞生的，它的键名所引用的对象都是弱引用，即弱键本身不会阻止对象被回收。当键不再能通过别的强引用访问时，垃圾回收机制可以清理该对象及相关的键值对，不用手动删除 WeakMap 中的引用。
 
 作用：
 - 基本上，如果你要往对象上添加数据，又不想干扰垃圾回收机制，就可以使用 WeakMap。
-例如给 DOM 元素增加一些元数据。即使节点已脱离 DOM，只要代码仍持有它，就可以查到对应条目。其他强引用消失后，节点才具备回收条件，此时元数据表仍可继续使用。
+一个典型应用场景是，在网页的 DOM 元素上添加数据，就可以使用WeakMap结构。当该 DOM 元素被移除，而且也没有从别处保留它的引用时，它及其 WeakMap 记录可以随垃圾回收被清理。
 
 ```js
 const wm = new WeakMap();
 
 const element = document.getElementById('example');
 
-if (element) {
-  wm.set(element, 'some information');
-  console.log(wm.get(element));
-}
+wm.set(element, 'some information');
+wm.get(element) // "some information"
 ```
-在有 `id="example"` 的页面上，这段代码可以读取仍存活的键对应的值。排查时应检查从文档树和应用代码到该节点的全部强引用路径。
+WeakMap 里面对 element 的引用就是弱引用。只要没有其它引用能从根到达这个 DOM 节点，垃圾回收机制便可以回收它，并清掉对应的键值对。
 
 总之，**WeakMap 的专用场合就是，它的键所对应的对象，可能会在将来消失。WeakMap 结构有助于防止内存泄漏。**
 
@@ -178,24 +201,27 @@ obj = null;
 wm.get(key)
 // Object {foo: 1}
 ```
-上面代码中，键值obj是正常引用。所以，即使在 WeakMap 外部消除了obj的引用，WeakMap 内部的引用依然存在。
+上面代码中，键值obj是正常引用。所以，即使在 WeakMap 外部消除了obj的引用，只要 WeakMap 和键还可达，仍然可以从 WeakMap 取出该值。
+
+语法：
+- 没有遍历操作（即没有keys()、values()和entries()方法），也没有size属性。
+- 无法清空，即不支持clear方法。
+- WeakMap只有四个方法可用：get()、set()、has()、delete()。
 
 用途案例：
 1. DOM 节点作为键名
 ```js
-const metadata = new WeakMap();
+let myWeakmap = new WeakMap();
 
-function trackLogo() {
-  const logo = document.getElementById('logo');
-  if (!logo) return;
+myWeakmap.set(
+  document.getElementById('logo'),
+  {timesClicked: 0})
+;
 
-  metadata.set(logo, { timesClicked: 0 });
-  logo.addEventListener('click', event => {
-    metadata.get(event.currentTarget).timesClicked++;
-  });
-}
-
-trackLogo();
+document.getElementById('logo').addEventListener('click', function() {
+  let logoData = myWeakmap.get(document.getElementById('logo'));
+  logoData.timesClicked++;
+}, false);
 ```
 2. 部署私有属性
 ```js
@@ -224,17 +250,18 @@ c.dec()
 c.dec()
 // DONE
 ```
-这里的弱键是实例。计数值和回调在实例仍可达时可以读取。其他代码若持有实例或回调，仍可延长它们的生命周期。
+上面代码中，Countdown 把实例作为两个 WeakMap 的弱键，在对应的值上保存计数和回调。如果实例不再可达，这两个 WeakMap 不会把它留在内存里。
 
 ## WeakSet[^2]
 
 与 Set 的区别：
-- 成员与 WeakMap 键采用相同规则，可用对象或运行时支持的未注册 Symbol。
-- WeakSet 的关联允许一个没有其他强引用的对象被回收。
+- WeakSet 的成员可以是对象或非注册的 Symbol。 [ECMAScript](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-canbeheldweakly)
+- WeakSet 中的对象都是弱引用，即垃圾回收机制不考虑 WeakSet 对该对象的引用。
+    （也就是说，如果其他对象都不再引用该对象，那么垃圾回收机制会自动回收该对象所占用的内存，不考虑该对象还存在于 WeakSet 之中。）
     
 作用：
-- WeakSet 适合记录对象成员身份，比如某个节点是否已初始化。附加数据用 WeakMap 保存。
-- WeakSet 的一个用处，是储存 DOM 节点，而不用担心这些节点从文档移除时，会引发内存泄漏。
+- WeakSet 适合临时存放一组对象，以及存放跟对象绑定的信息。只要这些对象在外部消失，它在 WeakSet 里面的引用就会自动消失。
+- WeakSet 的一个用处，是储存 DOM 节点。节点从文档移除后，WeakSet 自己不会阻止它被回收，其它地方留下的强引用仍需另查。
 
 使用：
 - WeakSet 是一个构造函数，可以使用 `new` 命令，创建 WeakSet 数据结构。

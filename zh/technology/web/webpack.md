@@ -12,7 +12,7 @@ dateCreated: 2021-01-11T15:39:33.917Z
 
 # 引入
 
-假设一个页面用到了工具库、样式表和图片。交给浏览器之前，需要确定网页要请求哪些文件，以及它们的地址。Webpack 从入口顺着依赖找全文件，生成 JavaScript 包和相关资源。这里分几步搭一个小例子，再比较本地模块随首包加载和按需加载时，构建产物有什么变化。
+不同于以往对页面展示交互和数据表现的开发，越来越完善的概念和技术被注入到目前的大前端生态中。
 
 ## 前端工程化
 
@@ -81,18 +81,17 @@ dateCreated: 2021-01-11T15:39:33.917Z
 
 从一个简单的示例[^4]开始理解 Webpack 如何组织并编译 JavaScript 实现的模块，最终输出到 HTML 页面中。
 
-下面各阶段共用一个空的演示项目。从含有 `package.json` 和 `webpack.config.cjs` 的目录运行构建。步骤使用 Webpack 5。Latte Web 的配套练习从一开始就生成 HTML。 [Latte Web 起步示例](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/getting-started)
+首先创建一块新的目录区域并安装必要的 Webpack 依赖和命令行工具，后面的用例都在同一个演示目录里迭代，可以对照[该项目](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack)，这里先从 [`getting-started`](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/getting-started) 开始。
 
 ```bash
 mkdir webpack-demo && cd webpack-demo
 npm init -y
 npm pkg set type=module
 npm install --save-dev webpack@5.113.0 webpack-cli@6.0.1
-npm install lodash@4.18.1
 mkdir -p src dist
 ```
 
-添加 HTML 模板和源码文件同步为下面的目录结构。 项目设置为 ES module，`src/*.js` 使用 import。构建配置用 `.cjs`，因而可以继续用 CommonJS 的 `require` 和 `module.exports`。
+添加 HTML 模板和源码文件同步为下面的目录结构。
 
 ```bash
 .
@@ -104,7 +103,11 @@ mkdir -p src dist
 
 ```
 
-把下面的内容放到 `src/index.js`。Lodash 提供一个可从入口找到的外部依赖。
+添加一些简单的 JavaScript 内容到 `index.js` 中，同时为了模拟与 JQuery 相似的外部体验，这里引入了 Lodash 依赖作为工具库。
+
+```bash
+npm install --save lodash@4.18.1
+```
 
 ```js
 import _ from 'lodash'
@@ -122,7 +125,7 @@ document.body.appendChild(component())
 
 虽然 Webpack 4 开始就支持无配置执行，为便于后面的功能迭代，我们继续添加配置 `webpack.config.cjs` 的内容。
 
-配置以 `src/index.js` 为入口，顺着 import 找依赖，输出 `dist/bundle.js`。打包模块和为旧浏览器转换语法是两项构建决策。如果需要兼容某个浏览器，要明确构建目标，并按所需语法配置转换工具。 [Webpack 起步指南](https://webpack.js.org/guides/getting-started/)
+下面的配置内容会使 Webpack 从 `src/index.js` 开始作为项目入口开始寻找所有与此文件相关联的依赖，然后将这些模块打包并输出到 `dist/bundle.js`。如果要把语法转换到某个旧浏览器支持的版本，还需配置相应的转换工具。
 
 ```js
 const path = require('node:path');
@@ -158,15 +161,15 @@ module.exports = {
 npx webpack
 ```
 
-打开 `dist/index.html`。手写的 HTML 会加载 `bundle.js`，其中包含入口逻辑和 Lodash。脚本运行后页面上会出现 `Hello Webpack`。
+打开 `dist/index.html`，可以看到手写的 HTML 加载了 `bundle.js`，其中包含上述的 JavaScript 逻辑和外部依赖 Lodash，运行后在页面上显示 `Hello Webpack`。
 
 ## 资源管理
 
-上一节把 JavaScript 模块打进了包。这一节用三种方式引用其他文件。CSS 转成浏览器运行时将应用的样式，图片导入得到一个输出文件的 URL，XML 导入得到原始文本。
+上一节我们实现的项目已经可以打包 JavaScript 模块，并将依赖的外部模块 Lodash 一并打包到最终的 `bundle.js` 中，但是真实的项目环境，我们还需要处理样式表和图片等诸多类型的资源文件。
 
 这一节我们针对该问题进行配置和处理，改动点可以参考 [`asset-management`](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/asset-management)。
 
-把一张小 JPEG 放在 `src/icon.jpg`，把 `<catalog><item>Hello webpack</item></catalog>` 写入 `src/data.xml`，再加上下文的 `src/style.css`，最后用以下代码替换 `src/index.js`。早期例子使用独立的文件和 XML loader。 [Latte Web 资源文件](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/asset-management/src)
+在 `src` 目录中分别创建一个图片文件 [`icon.jpg`](https://github.com/L-Jovi/latte-web/blob/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/asset-management/src/icon.jpg)，一个 XML 文件 [`data.xml`](https://github.com/L-Jovi/latte-web/blob/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/asset-management/src/data.xml) 和一个 CSS 文件 [`style.css`](https://github.com/L-Jovi/latte-web/blob/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/asset-management/src/style.css)，然后改动 `src/index.js` 的逻辑。
 
 ```js
 import _ from 'lodash'
@@ -210,9 +213,9 @@ document.body.appendChild(component())
 - 资源文件
 - WebAssembly 模块
 
-配置按后缀匹配不同输入。Webpack 5 的 `asset/resource` 会输出 JPEG，并把它的 URL 提供给 JavaScript 和 CSS。`asset/source` 把 XML 原文作为字符串提供给 JavaScript。 [Asset Modules](https://webpack.js.org/guides/asset-modules/)
+本例中，还需要分别对上面添加的三种文件类型做 Webpack 配置处理，修改 `webpack.config.cjs` 通过 `module` 属性针对不同类型文件做正则表达式匹配。CSS 使用 loader，图片用 `asset/resource` 输出文件并提供 URL，XML 用 `asset/source` 作为文本读入。 [Webpack 资源模块](https://webpack.js.org/guides/asset-modules/)
 
-以 CSS 为例，普通 loader 从右往左执行。`css-loader` 处理 CSS，并顺着 `url()` 找到图片。打包后的脚本在浏览器中执行时，`style-loader` 把生成的样式加入页面。静态 HTML 仍只负责加载脚本。 [style-loader](https://webpack.js.org/loaders/style-loader/)
+这里以 CSS 处理为例，Webpack 匹配到后缀为 `.css` 的文件时，发现需要处理的 loader 是多个，便会以**相反**的顺序链式调用，首先通过 `css-loader` 对 `index.js` 中 `import './style.css'` 引入的 CSS 文件进行编译，然后交给 `style-loader`。浏览器运行打包后的脚本时，样式才被加到页面中。
 
 ```js
 const path = require('node:path');
@@ -234,7 +237,7 @@ module.exports = {
 };
 ```
 
-在项目根目录安装 CSS loader 后重新构建。先确认 `dist` 中输出了图片，再打开 `dist/index.html` 看样式和控制台里的 XML 文本。
+最后在 `package.json` 同层级的目录中安装上述模块处理依赖，成功后再次执行 `npx webpack` 就可以看到 `dist` 中输出的结果了。
 
 ```bash
 npm install --save-dev style-loader@4.0.0 css-loader@7.1.5
@@ -243,7 +246,12 @@ npx webpack
 
 ## 输出管理
 
-用一个在点击时执行 `print.js` 的按钮替换上一节的资源示例。静态 import 会让本地模块和入口一起进入最初的包。构建生成的 HTML 可以直接引用含哈希的入口文件。后面的动态 import 会另外生成一个 chunk，便于比较两种加载时机。 Latte Web 的另一个例子可用于比较显式设置两个入口的输出。 [Latte Web 双入口示例](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/output-management)
+虽然到目前为止，我们已经可以处理项目中引入的不同类型文件和资源，但是随着项目体量的增长，不可能永远都是一个 `src/index.js` 经过打包后生成 `dist/bundle.js` 包揽一切，会有更多的模块和依赖被引入，这个时候，就需要将代码模块进行拆分。
+
+我们将这种拆分行为称为输出管理，本节改动点可以参考 [`output-management`](https://github.com/L-Jovi/latte-web/tree/d0da86df1c44fa21330221e05161228a074aa0b9/tooling/webpack/output-management)。
+
+> 配套仓库的这个示例有两个入口。本文下面的配置只有一个入口，`print.js` 以静态导入并入入口包。
+
 
 为了模拟增加的入口引用模块，我们修改 `src/index.js` 为：
 
@@ -276,7 +284,7 @@ export default function printMe() {
 }
 ```
 
-替换好 `src/index.js` 并添加 `src/print.js` 后，使用下面的配置。这一步开始生成 HTML，`output.clean` 会清理 `dist` 内的过期产物。此后手写文件放在输出目录之外。 [Webpack 输出配置](https://webpack.js.org/configuration/output/#outputclean)
+到上一节为止，我们都是在打包后的输出目录 `dist` 中放置一个手动维护的 `index.html` 模板，现在我们让这个流程也被 Webpack 管理起来，每次打包时通过 `output.clean` 清理过期产物，再由插件生成 HTML，关联 Webpack 本次编译的入口文件。
 
 ```js
 const path = require('node:path');
@@ -294,61 +302,38 @@ module.exports = {
 };
 ```
 
-插件会注册到构建过程的钩子上。`HtmlWebpackPlugin` 生成 `index.html` 时能拿到本次构建的入口产物。运行下面的命令后，比较 HTML 中的脚本 `src` 和磁盘上的哈希文件名。再打开生成的页面，点击按钮走一遍静态导入。 [输出管理指南](https://webpack.js.org/guides/output-management/)
+需要注意，Webpack 通过 `plugins` 让插件在编译的生命周期中注册钩子。这里用 `html-webpack-plugin` 生成 HTML 模板并写入本次的入口文件名，清理由输出配置里的 `output.clean` 负责。
+
+自行在外层目录安装本节新增的依赖到 `package.json`，然后运行 `npx webpack`，观察 `dist` 中的 HTML 文件，至此输出目录中的所有文件都已经被 Webpack 打包流程所管理。
 
 ```bash
 npm install --save-dev html-webpack-plugin@5.6.8
 npx webpack
 ```
 
-## 开发
 
-先确认上面的一次性构建能重现。Watch 模式在文件变化后重新构建。开发服务器还可以提供当前构建结果并刷新或更新页面。 [开发指南](https://webpack.js.org/guides/development/)
+## 开发
 
 ## 代码切分
 
-删掉 `import printMe from './print.js'`，再用下面的代码替换 `btn.onclick = printMe`。重新构建会给 `print.js` 生成独立 chunk。生成的 HTML 加载入口包，点击按钮后再由运行时请求该 chunk。用本地 HTTP 服务打开生成页，可以在 DevTools 的 Network 里观察第一次点击时的请求。 [代码切分指南](https://webpack.js.org/guides/code-splitting/)
-
-```js
-btn.onclick = async () => {
-  const { default: printMe } = await import('./print.js');
-  printMe();
-};
-```
-
 ## 缓存
-
-使用 `[contenthash]` 后，输出内容变化可以带来新的 URL。构建生成的 HTML 会引用同一批入口文件。部署时，只要读者还有可能拿到旧 HTML，对应的老资源就还有消费者。 [缓存指南](https://webpack.js.org/guides/caching/)
 
 ## 热模块替换（HMR）
 
-HMR 在运行中的开发页面替换修改过的模块。接受更新的模块可以保留周边状态，并要释放自己换下来的订阅等资源。整页刷新会重建页面状态。 [HMR 指南](https://webpack.js.org/guides/hot-module-replacement/)
-
 ## 代码裁剪
-
-当构建知道模块的导入关系和副作用时，可以裁剪未用的导出。应在生产构建产物里确认哪些代码消失。样式表等只要 import 就需要执行的模块，要如实声明它们的副作用。 [Tree shaking 指南](https://webpack.js.org/guides/tree-shaking/)
 
 ## 填充
 
-旧代码有时默认存在某个全局标识符。`ProvidePlugin` 可在构建时给指定的标识符补上所需导入。选用这种兼容做法时，应先查清旧代码实际依赖哪些标识符。 [Shimming 指南](https://webpack.js.org/guides/shimming/)
-
 ## 插件
 
-插件可以作用于整个构建。本例中，`HtmlWebpackPlugin` 在入口产物的文件名确定后，生成引用这些文件的 HTML。 [插件概念](https://webpack.js.org/concepts/plugins/)
-
 ## DLL
-
-早期的 DLL 做法先打包一组模块，再把清单交给使用那组模块的应用构建。应用和预构建的配置需要保持一致。 [DllPlugin](https://webpack.js.org/plugins/dll-plugin/)
 
 # Webpack 原理
 
 ## AST
 
-Webpack 把 JavaScript 模块解析成抽象语法树（AST），从 import 等结构找出模块依赖。依赖图随后用于决定每个 chunk 包含哪些模块。解析关系和输出文件发生在不同阶段。 [Webpack 内部机制](https://webpack.js.org/concepts/under-the-hood/)
-
 ## Hooks
 
-Compiler 和 Compilation 的钩子让插件在构建的特定阶段取得信息。这里生成 HTML 需要已经确定的入口文件名，插件因此读取编译产物。对单个模块的 loader 处理则发生在形成产物之前。 [Compiler hooks](https://webpack.js.org/api/compiler-hooks/)
 [^1]: [Front-end engineering - Wikipedia](https://en.wikipedia.org/wiki/Front-end_engineering)
 [^2]: [Understanding (all) JavaScript module formats and tools](https://weblogs.asp.net/dixin/understanding-all-javascript-module-formats-and-tools)
 [^3]: [ECMAScript - Wikipedia](https://en.wikipedia.org/wiki/ECMAScript)

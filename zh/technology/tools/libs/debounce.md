@@ -35,7 +35,9 @@ function debounce(fn, wait = 50) {
   let timer
 
   return function (...args) {
-    clearTimeout(timer)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
     timer = setTimeout(() => {
       timer = undefined
       fn.apply(this, args)
@@ -48,11 +50,9 @@ function debounce(fn, wait = 50) {
 
 具体使用时，下面的 `input` 事件绑定的回调函数是 `debounce(userAction)`，也就是 `debounce` 返回而未被执行的匿名函数，当 `input` 事件被浏览器感知并触发的时候，匿名函数被调用，延迟计时器重置成功。
 
-页面上有 `<input id="input">` 后就可以运行这个例子。`getElementById` 接收的是元素的原始 ID。 [DOM Standard](https://dom.spec.whatwg.org/#dom-nonelementparentnode-getelementbyid)
-
 ```js
 function userAction() {
-	console.log(this.value)
+	console.log('被扼制的疯狂输入')
 }
     
 const input = document.getElementById('input')
@@ -78,35 +78,226 @@ input.addEventListener('input', debounce(userAction))
 
 ## 允许调用条件
 
-一轮连续输入要记两个时间。上次调用包装函数的时间用来计算用户停了多久。上次真正执行回调的时间用来判断持续输入时反馈已经延迟多久。Lodash[^2] 同时保留这两个时间，以及最近一次调用的参数和 `this`。首次调用、等到完整的静默间隔、系统时钟倒退或达到最长等待时间，都可能让计时器进入下一步。新一轮总会先启动计时器，再根据边界选项决定回调何时执行。[^3]
+我们参考开源项目 [Lodash](https://github.com/lodash/lodash)[^2] 中实现的 debounce 功能[^3]，从入口处[^4]开始完善我们的逻辑。
+
+首先为解决上一小节发现的第一次调用不能马上执行问题，可以在入口处做是否可以调用的判断，为了能够计算从上一次调用到现在已经流逝的时间，判断前做时间戳打点作为参数传入。
+
+> 以下是分步实现的代码片段，省略了各步骤尚未展示的部分。
+
+
+```js
+  function debounced(...args) {
+    const time = Date.now()
+    const isInvoking = shouldInvoke(time)
+    
+    // ...
+  }
+```
+
+这个 `shouldInvoke` 功能返回是否可以调用的标识，我们来完成是否允许第一次调用的判断。
+
+```js
+  function shouldInvoke(time) {
+    return (lastCallTime === undefined)
+  }
+```
+
+当然第一次调用前并没有任何 `lastCallTime` 产生，所以是 `undefined`。
+
+接着考虑正常情况，当距离产生上一次调用发生的时间段超出了我们设置的默认间隔，也应该让下一次调用得以执行，因此继续完善该条件。
+
+```js
+  function shouldInvoke(time) {
+    const timeSinceLastCall = time - lastCallTime
+
+    return (lastCallTime === undefined || (timeSinceLastCall >= wait))
+  }
+```
+
+到这里为止，允许调用的条件已经可以应付大部分场景了，不过 lodash 多考虑了系统获取时间戳倒退的异常行为。
+
+```js
+  function shouldInvoke(time) {
+    const timeSinceLastCall = time - lastCallTime
+
+    return (lastCallTime === undefined || (timeSinceLastCall >= wait) || (timeSinceLastCall < 0))
+  }
+```
+
+这样从入口，我们限制了是否可以允许当前调用的行为。
 
 ## 处理调用序列边界
 
-假设 `wait` 是 50 毫秒，包装函数在第 0、20、40 毫秒依次收到 `c`、`ca`、`cat`。启用尾沿执行时，最早到第 90 毫秒才等够最后一次输入之后的 50 毫秒，回调用的是最后的 `cat`。启用前沿执行时，第一次收到 `c` 就可以反馈。同时启用两种边界时，如果这一轮只有一次输入，回调只在前沿执行一次。同一轮内后续调用才会留下待处理的尾沿参数。事件循环繁忙时，计时器回调可能晚一些。[^4]
+我们接着思考调用序列中如何选择起点或终点的边界问题，目前依赖的 `setTimeout` 只能在延迟器完成计时后触发调用（即在调用序列终点处调用），想要实现在计时开始的时候就立即调用，我们需要增加一个标志位进行判断，如果用户想在调用序列一开始的时候就触发动作，就显式地传入这个参数。
 
-将 Lodash 加载为 `_` 后，可以在控制台试一下。代码立即输出 `c`，最后一次输入安静 50 毫秒后输出 `cat`。
+Lodash 同样提供了用于指定调用产生的时间点参数 `options.leading`[^5]。
+
+> `_.debounce(func, [wait=0], [options={}])`
+  `[options={}] (Object)`: The options object.
+  `[options.leading=false] (boolean)`: Specify invoking on the leading edge of the timeout.
+  
+逻辑实现上，我们稍微更改下代码的结构，让上一节的逻辑更加贴近我们本篇内容开始实现的 “玩具代码” 结构。
+
+下面的代码，让我们先忽略掉新增的一些变量，提前搞懂这些变量的含义并没有任何帮助。
 
 ```js
-const search = _.debounce(query => console.log(query), 50, {
-  leading: true,
-  trailing: true,
-})
-search('c')
-search('ca')
-search('cat')
+function debounce(func, wait, options) {
+  let timerId,
+      lastCallTime,
+      lastArgs, lastThis, result
+    
+  let lastInvokeTime = 0
+  let leading = Boolean(options?.leading)
+  
+  function debounced(...args) {
+    const time = Date.now()
+    const isInvoking = shouldInvoke(time)
+
+    lastCallTime = time
+
+    lastArgs = args
+    lastThis = this
+
+
+    if (isInvoking) {
+      if (timerId === undefined) {
+        return leadingEdge(lastCallTime)
+      }
+    }
+    
+    // ...
+  }
+
+  return debounced
+}
 ```
+
+当通过了是否调用的限制 `shouldInvoke` 后，我们需要通过判断是否存在一个已经在等待的调用计时，这跟我们最早实现的 `if (timer)` 保持一致，接着回到我们的问题中来，实现一个 `leadingEdge` 功能，用以处理**调用序列开始**的情况。
+
+```js
+  function invokeFunc(time) {
+    const args = lastArgs
+    const thisArg = lastThis
+    lastArgs = lastThis = undefined
+    lastInvokeTime = time
+    result = func.apply(thisArg, args)
+    return result
+  }
+
+  function leadingEdge(time) {
+    lastInvokeTime = time
+    timerId = setTimeout(timerExpired, wait)
+    return leading ? invokeFunc(time) : result
+  }
+```
+
+我们通过对标志位 `leading` 的判断，处理在**调用序列起点产生调用**的场景，直接触发调用并记录这次触发的时间点。无论是否立即执行，都开启一个延迟计时器，供后续的终点处理使用。
 
 ## 修正调用间需要等待的时间
 
-上面的带时间示例中，计时器在第 50 毫秒第一次到期，但距离最近一次输入实际只过去了 10 毫秒。Lodash 会再等剩余的 40 毫秒。剩余等待时间用静默间隔减去**距上次输入**的时间，因此持续输入可以一直推迟尾沿调用。
+到目前为止，我们的 `debounce` 函数功能不断完善，但是涉及到用户体验的**每次交互都需要等待固定时长**的问题仍未得到解决。
 
-如果持续输入期间也需要定期反馈，可以加上 `maxWait`。例如只启用尾沿、将 `wait` 设为 50、`maxWait` 设为 110。如果每 20 毫秒有一次输入，到第 110 毫秒就可以用第 100 毫秒收到的参数执行。计时器取静默间隔和最长等待时间中先到的那个期限，实际调度仍受事件循环影响。[^3]
+试想下，每次用户触发最后一次操作，都需要等待固定的 `wait` 时间，一旦这个值设置得能够被用户感知到，就会马上产生 “我做任何动作都会导致当前页面变卡” 的错觉。
+
+那我们就来实现上一节逻辑中出现但没有解释的 `timerExpired` 函数，用以解决计算真实等待时间的问题。
+
+> 这里算的是离最后一次调用还要等多久，并不缩短最后一次输入后的 `wait`。连续输入时如果需要限制最长等待，Lodash 另有 `maxWait` 选项。
+
+
+```js
+  function remainingWait(time) {
+    const timeSinceLastCall = time - lastCallTime
+    const timeWaiting = wait - timeSinceLastCall
+    return timeWaiting
+  }
+  
+  function timerExpired() {
+    const time = Date.now()
+    if (shouldInvoke(time)) {
+      return trailingEdge(time)
+    }
+    timerId = setTimeout(timerExpired, remainingWait(time))
+  }
+```
+
+在 `timerExpired` 中我们开启一个延迟计时器处理非调用序列起点的调用场景，这个调用的时间点可以是**调用序列中间的某个时刻**，也可以是**延迟计时结束后的终点处**。
+
+我们先考虑中间某个时刻调用场景，要计算出准确的延迟时间，就需要先知道距离上一次调用已经过去了多久，然后用设置的固定延迟时间 `wait - 已经流逝掉的时间`，自然就能得到**还需要继续等待的时间**。
 
 # 额外功能
 
-Lodash 会检查传入的回调，并给包装函数提供两种处理当前输入序列的方法。有尾沿调用在等待时，`search.cancel()` 会取消这次等待并丢弃保存的参数，下次输入可以开启新的一轮。`search.flush()` 会在选项允许时立即执行待处理的尾沿调用。没有待处理参数时，它返回上次执行回调的结果。已经执行的回调由自己的生命周期管理。[^4]
+来到这里，我们已经可以按调用序列的起点或终点来安排执行，也可以从最近一次调用算出还需要等待的时间。Lodash 依然添加了一些外部功能以便于更加精确的控制去抖动场景。
 
-[^1]: [Debouncing and Throttling Explained Through Examples | CSS-Tricks](https://css-tricks.com/debouncing-throttling-explained-examples/)
-[^2]: [Lodash 项目](https://github.com/lodash/lodash)
-[^3]: [Lodash 4.17.21 去抖动实现](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9780-L9895)
-[^4]: [Lodash debounce 文档](https://lodash.com/docs/#debounce)
+```js
+function debounce(func, wait, options) {
+  let timerId,
+      lastCallTime,
+      lastArgs, lastThis, result
+    
+  let lastInvokeTime = 0
+  const leading = Boolean(options?.leading)
+  const trailing = options?.trailing ?? true
+  
+  // ...
+  
+  function trailingEdge(time) {
+    timerId = undefined
+
+    if (trailing && lastArgs !== undefined) {
+      return invokeFunc(time)
+    }
+
+    lastArgs = lastThis = undefined
+
+    return result
+  }
+  
+  function cancel() {
+    if (timerId !== undefined) {
+      clearTimeout(timerId)
+    }
+    lastInvokeTime = 0
+    lastArgs = lastCallTime = lastThis = timerId = undefined
+  }
+  
+  function flush() {
+    return timerId === undefined ? result : trailingEdge(Date.now())
+  }
+  
+  function debounced(...args) {
+    const time = Date.now()
+    const isInvoking = shouldInvoke(time)
+
+    lastCallTime = time
+
+    lastArgs = args
+    lastThis = this
+
+
+    if (isInvoking) {
+      if (timerId === undefined) {
+        return leadingEdge(lastCallTime)
+      }
+    }
+
+    if (timerId === undefined) {
+      timerId = setTimeout(timerExpired, wait)
+    }
+    return result
+  }
+  
+  debounced.cancel = cancel
+  debounced.flush = flush
+  return debounced
+}
+```
+
+上面的主逻辑实现了能够马上取消 debounce 行为的外部功能 `cancel` 和使待执行调用立即执行的 `flush` 功能。前者取消当前待执行的调用，之后仍可重新调用；后者在有待执行的末端调用时立即执行并返回结果。
+
+至此，一个相对完整的去抖动功能得以说明，本文旨在从思考中发现并解决关键问题，并没有将所有源码细节一一详尽解释，完整的实现请带着自己的理解参考官方 [Github Lodash Debounce 源代码](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9780-L9895)。
+
+[^1]: [Debouncing and Throttling Explained Through Examples | CSS-Tricks  ](https://css-tricks.com/debouncing-throttling-explained-examples/)
+[^2]: [lodash/lodash: A modern JavaScript utility library delivering modularity, performance, & extras.](https://github.com/lodash/lodash)
+[^3]: [Lodash 4.17.21 debounce 源码](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9780-L9895)
+[^4]: [Lodash 4.17.21 debounced 入口](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L9881-L9904)
+[^5]: [Lodash Documentation](https://lodash.com/docs/4.17.21#debounce)
