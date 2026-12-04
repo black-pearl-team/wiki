@@ -178,7 +178,11 @@ const shellSort = (arr) => {
 
 ## 9.6.3 Complexity of shell sort
 
-Performance depends on the increment sequence. The example repeatedly chooses `Math.floor(gap / 3) + 1`, giving `7, 3, 2, 1` for 20 elements. The gap-1 pass is ordinary insertion sort over the whole array and finishes the ordering. A bound derived for a different gap sequence belongs to that sequence. The long moves of earlier passes can change the relative order of equal keys.
+Performance depends on the increment sequence. The JavaScript example repeatedly chooses `Math.floor(gap / 3) + 1`, giving `7, 3, 2, 1` for 20 elements. The gap-1 pass is ordinary insertion sort over the whole array and finishes the ordering.
+
+Hibbard's sequence uses the increments `1, 3, 7, 15, …` (`2^k - 1` for positive integers `k`). For an array of `n` elements, use every increment smaller than `n`, from largest to smallest. For 20 elements, the passes use `15, 7, 3, 1`. With Hibbard's increments, the worst-case running time is `Θ(n^(3/2))`, compared with `Θ(n^2)` for ordinary insertion sort. [Robert Sedgewick, *A New Upper Bound for Shellsort* (1986), Theorems 1 and 2](https://sedgewick.io/wp-content/themes/sedgewick/papers/1986Shellsort.pdf#page=4)
+
+The long moves of earlier passes can change the relative order of equal keys.
 
 
 # 9.7 Heap sort
